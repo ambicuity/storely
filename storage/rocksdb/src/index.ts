@@ -7,7 +7,7 @@ import type {
 	StorelyEntry,
 	StorelyStorageAdapter,
 	StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
 // @ts-expect-error - @nxtedition/rocksdb ships no type declarations
 import { RocksLevel } from "@nxtedition/rocksdb";
 import { Hookified } from "hookified";
@@ -27,7 +27,7 @@ export { RocksDBErrorMessages } from "./types.js";
  * @example
  * ```ts
  * import StorelyRocksDB from '@ambicuity/rocksdb';
- * import Storely from '@ambicuity/ambicore';
+ * import Storely from '@ambicuity/storely';
  *
  * const store = new StorelyRocksDB('rocksdb:///tmp/mydb');
  * const storely = new Storely({ store });
@@ -62,10 +62,13 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	private _compression: StorelyRocksDBOptions["compression"] = "snappy";
 
 	/**
-	 * The number of entries to fetch per iteration batch.
-	 * @default 100
+	 * Hard cap on the number of entries yielded by `iterator()`. Default `0`
+	 * means unbounded: iteration runs until the underlying range is
+	 * exhausted. Set a positive integer to enforce a cap (useful for
+	 * paginated UIs where you only need the first N entries).
+	 * @default 0
 	 */
-	private _iterationLimit = 100;
+	private _iterationLimit = 0;
 
 	/**
 	 * The interval in milliseconds between automatic expired-entry cleanup runs.

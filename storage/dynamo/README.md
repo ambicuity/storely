@@ -15,7 +15,7 @@
 ## Features
 
 - Built on [@aws-sdk/client-dynamodb](https://www.npmjs.com/package/@aws-sdk/client-dynamodb) and [@aws-sdk/lib-dynamodb](https://www.npmjs.com/package/@aws-sdk/lib-dynamodb) with full TypeScript support
-- TTL support via DynamoDB TTL indexes (6-hour default when no TTL is specified)
+- TTL support via DynamoDB TTL indexes (no default; values persist until explicitly deleted or `defaultTtl` is configured on the adapter)
 - Namespace support for key isolation across multiple Storely instances
 - Automatic table creation with `PAY_PER_REQUEST` billing mode
 - `setMany`, `getMany`, `deleteMany`, and `hasMany` batch operations
@@ -95,7 +95,7 @@ const storely = createStorely({
 ## Usage
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyDynamo from '@ambicuity/dynamo';
 
 const store = new StorelyDynamo({ endpoint: 'http://localhost:8000' });
@@ -120,7 +120,7 @@ await storely.clear();
 ## Usage with Namespaces
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyDynamo from '@ambicuity/dynamo';
 
 const store1 = new StorelyDynamo({ endpoint: 'http://localhost:8000' });
@@ -146,7 +146,7 @@ Since DynamoDB has a 400KB limit per item, compressing data can help in some cas
 ### With a payload less than or equal to 400KB
 
 ```js
-import { Storely } from '@ambicuity/ambicore'
+import { Storely } from '@ambicuity/storely'
 import { StorelyDynamo } from '@ambicuity/dynamo'
 import { CacheModule } from '@nestjs/cache-manager'
 import { Module } from '@nestjs/common'
@@ -175,7 +175,7 @@ export class InfrastructureModule {}
 ### With a payload greater than 400KB
 
 ```js
-import { Storely } from '@ambicuity/ambicore'
+import { Storely } from '@ambicuity/storely'
 import StorelyBrotli from '@ambicuity/compress-brotli'
 import { StorelyDynamo } from '@ambicuity/dynamo'
 import { CacheModule } from '@nestjs/cache-manager'
@@ -299,7 +299,7 @@ const results = await store.getMany(['key1', 'key2']);
 
 ### .set(key, value, ttl?)
 
-Stores a value in DynamoDB. Uses a 6-hour default TTL if no TTL is specified. TTL is in milliseconds.
+Stores a value in DynamoDB. By default no TTL is applied — values persist until explicitly deleted. Pass an explicit `ttl` (in milliseconds) or configure `defaultTtl` on the adapter for time-bounded entries.
 
 ```js
 const store = new StorelyDynamo({ endpoint: 'http://localhost:8000' });

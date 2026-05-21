@@ -13,7 +13,7 @@ npm install --save storely @ambicuity/encrypt-node
 ## Usage
 
 ```javascript
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyEncryptNode from '@ambicuity/encrypt-node';
 
 const encryption = new StorelyEncryptNode({ key: 'your-secret-key' });
@@ -57,8 +57,11 @@ The encoding used for the encrypted output string. Common options: `'base64'`, `
 
 Data encrypted with `@ambicuity/encrypt-node` using AES-GCM or AES-CBC can be decrypted by `@ambicuity/encrypt-web` (and vice versa) when using the same key and algorithm. Both packages use the same wire format:
 
-- **AES-GCM**: `base64([IV (12 bytes) || AuthTag (16 bytes) || Ciphertext])`
-- **AES-CBC**: `base64([IV (16 bytes) || Ciphertext])`
+- **AES-GCM (v0)**: `base64([STv0 (4 bytes) || IV (12 bytes) || AuthTag (16 bytes) || Ciphertext])`
+- **AES-CBC (v0)**: `base64([STv0 (4 bytes) || IV (16 bytes) || Ciphertext])`
+- **Legacy ciphertext** (written by versions before Cluster 6): `base64([IV || (AuthTag) || Ciphertext])` — auto-detected on decrypt by the absence of the `STv0` magic prefix.
+
+The `STv0` prefix (`0x53 0x54 0x76 0x30` — ASCII "STv0") versions the wire format so future rotations or AEAD changes can ship without breaking existing data.
 
 ## License
 
