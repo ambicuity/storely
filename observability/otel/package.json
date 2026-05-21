@@ -42,7 +42,7 @@
 	"dependencies": {},
 	"peerDependencies": {
 		"@opentelemetry/api": "^1.9.0",
-		"@ambicuity/ambicore": "workspace:^"
+		"@ambicuity/storely": "workspace:^"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.3.13",
@@ -62,5 +62,6 @@
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"private": true
 }

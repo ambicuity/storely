@@ -1,5 +1,5 @@
 {
-	"name": "@ambicuity/ambicore",
+	"name": "@ambicuity/storely",
 	"version": "1.0.3",
 	"description": "Simple key-value storage with support for multiple backends (Storely)",
 	"type": "module",
@@ -77,5 +77,8 @@
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"engines": {
+		"node": ">= 20"
+	}
 }

@@ -29,6 +29,21 @@ export type StorelyEtcdOptions = {
  * const storely = new Storely({ store });
  * ```
  */
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 // biome-ignore lint/suspicious/noExplicitAny: any is allowed
 export class StorelyEtcd<GenericValue = any> extends Hookified {
 	private _client!: Etcd3;
@@ -67,6 +82,7 @@ export class StorelyEtcd<GenericValue = any> extends Hookified {
 	 */
 	constructor(url?: StorelyEtcdOptions | string, options?: StorelyEtcdOptions) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/etcd");
 
 		url ??= {};
 

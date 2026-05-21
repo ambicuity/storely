@@ -18,7 +18,7 @@ MySQL/MariaDB storage adapter for Storely.
   - [keyLength](#keylength)
   - [namespaceLength](#namespacelength)
   - [iterationLimit](#iterationlimit)
-  - [intervalExpiration](#intervalexpiration)
+  - [intervalExpirationSeconds](#intervalexpirationseconds)
   - [namespace](#namespace-1)
 - [Namespace Support](#namespace-support)
 - [Methods](#methods)
@@ -46,7 +46,7 @@ npm install --save storely @ambicuity/mysql
 ## Usage
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMysql from '@ambicuity/mysql';
 
 const storely = new Storely(new StorelyMysql('mysql://user:pass@localhost:3306/dbname'));
@@ -70,19 +70,19 @@ const storely = createStorely({ uri: 'mysql://user:pass@localhost:3306/dbname', 
 ```
 
 You can specify a custom table with the `table` option and the primary key length with `keyLength`.
-If you want to use native MySQL scheduler to delete expired keys, you can specify `intervalExpiration` in seconds.
+If you want to use native MySQL scheduler to delete expired keys, you can specify `intervalExpirationSeconds`.
 
 e.g:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMysql from '@ambicuity/mysql';
 
 const storely = new Storely(new StorelyMysql({
   uri: 'mysql://user:pass@localhost:3306/dbname',
   table: 'cache',
   keyLength: 255,
-  intervalExpiration: 60
+  intervalExpirationSeconds: 60 // 60 seconds — MySQL is the only Storely adapter measuring intervals in seconds rather than milliseconds
 }));
 ```
 
@@ -115,7 +115,7 @@ The `opts` getter still exists for backward compatibility but should not be used
 
 #### Native TTL support with `expires` column
 
-v6 adds an `expires BIGINT` column to the table. When values are stored with a TTL via Storely core, the adapter automatically extracts the `expires` timestamp from the serialized value and stores it in the column. The `intervalExpiration` event scheduler now queries this column directly instead of extracting from JSON, which is significantly more efficient.
+v6 adds an `expires BIGINT` column to the table. When values are stored with a TTL via Storely core, the adapter automatically extracts the `expires` timestamp from the serialized value and stores it in the column. The `intervalExpirationSeconds` event scheduler now queries this column directly instead of extracting from JSON, which is significantly more efficient.
 
 The schema migration is automatic on connect — existing tables get the column and index added automatically.
 
@@ -177,7 +177,7 @@ The migration script also populates the new `expires` column from existing JSON 
 | `keyLength` | `number` | `255` | Maximum key length (VARCHAR length) |
 | `namespaceLength` | `number` | `255` | Maximum namespace column length (VARCHAR length) |
 | `iterationLimit` | `number` | `10` | Number of rows fetched per batch during iteration |
-| `intervalExpiration` | `number` | `undefined` | Interval in seconds for automatic expiration cleanup via MySQL event scheduler |
+| `intervalExpirationSeconds` | `number` | `undefined` | Interval **in seconds** for automatic expiration cleanup via MySQL event scheduler. Note: MySQL is the only Storely adapter that measures intervals in seconds; all others use milliseconds. |
 
 ## Properties
 
@@ -244,16 +244,19 @@ const store = new StorelyMysql({ uri: 'mysql://user:pass@localhost:3306/dbname',
 console.log(store.iterationLimit); // 50
 ```
 
-### intervalExpiration
+### intervalExpirationSeconds
 
-Get or set the interval in seconds for automatic expiration cleanup via the MySQL event scheduler. When set to a value greater than 0, the adapter creates a MySQL scheduled event that periodically deletes expired entries.
+Get or set the interval **in seconds** for automatic expiration cleanup via the MySQL event scheduler. When set to a value greater than 0, the adapter creates a MySQL scheduled event that periodically deletes expired entries.
+
+Note: MySQL is the only Storely adapter that measures intervals in seconds rather than milliseconds, because MySQL's native EVENT scheduler grammar is `EVERY n SECOND`.
 
 - Type: `number | undefined`
 - Default: `undefined` (disabled)
 
 ```js
-const store = new StorelyMysql({ uri: 'mysql://user:pass@localhost:3306/dbname', intervalExpiration: 60 });
-console.log(store.intervalExpiration); // 60
+// 60 seconds — MySQL is the only Storely adapter measuring intervals in seconds rather than milliseconds
+const store = new StorelyMysql({ uri: 'mysql://user:pass@localhost:3306/dbname', intervalExpirationSeconds: 60 });
+console.log(store.intervalExpirationSeconds); // 60
 ```
 
 ### namespace
@@ -274,7 +277,7 @@ console.log(store.namespace); // 'my-namespace'
 The MySQL adapter supports native namespace scoping. When a namespace is set, keys are stored in a dedicated `namespace` column rather than being embedded in the key name. This provides efficient filtering and proper isolation between namespaces.
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMysql from '@ambicuity/mysql';
 
 const storelyA = new Storely({ store: new StorelyMysql(uri), namespace: 'cache-a' });
@@ -403,7 +406,7 @@ await storelyMysql.disconnect();
 ## SSL
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMysql from '@ambicuity/mysql';
 import fs from 'fs';
 
@@ -418,6 +421,18 @@ const options = {
 
 const storelyMysql = new StorelyMysql('mysql://user:pass@localhost:3306/dbname', options);
 const storely = new Storely({ store: storelyMysql });
+```
+
+## Migration from `intervalExpiration`
+
+`intervalExpiration` is deprecated. Rename to `intervalExpirationSeconds`. The old name still works (with a `DeprecationWarning`) and will be removed in the next minor release.
+
+```typescript
+// Before
+new StorelyMysql({ uri: '...', intervalExpiration: 60 });
+
+// After
+new StorelyMysql({ uri: '...', intervalExpirationSeconds: 60 });
 ```
 
 ## License

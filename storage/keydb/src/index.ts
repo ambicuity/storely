@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: keydb
 
-import type { StorelyEntry, StorelyStorageAdapter } from "@ambicuity/ambicore";
+import type { StorelyEntry, StorelyStorageAdapter } from "@ambicuity/storely";
 import {
 	createClient,
 	createCluster,
@@ -51,6 +51,21 @@ function normalizeKeyDBUrl(url: string): string {
 	return url;
 }
 
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 export default class StorelyKeyDB<T> extends Hookified implements StorelyStorageAdapter {
 	private _client!: KeyDBClientConnectionType;
 	private _namespace: string | undefined;
@@ -78,6 +93,7 @@ export default class StorelyKeyDB<T> extends Hookified implements StorelyStorage
 		options?: StorelyKeyDBOptions,
 	) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/keydb");
 
 		// Build the socket reconnect strategy
 		const socket = {
@@ -1023,7 +1039,7 @@ export default class StorelyKeyDB<T> extends Hookified implements StorelyStorage
 	}
 }
 
-export { Storely } from "@ambicuity/ambicore";
+export { Storely } from "@ambicuity/storely";
 export {
 	createClient,
 	createCluster,

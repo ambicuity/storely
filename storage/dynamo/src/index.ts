@@ -25,6 +25,21 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { Hookified } from "hookified";
 
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 	/**
 	 * Optional default TTL (milliseconds) applied when a `set` is called
@@ -42,6 +57,7 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 
 	constructor(options: StorelyDynamoOptions | string) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/dynamo");
 		options ??= {};
 		if (typeof options === "string") {
 			options = { endpoint: options };

@@ -1,4 +1,4 @@
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import {
 	delay,
 	storageTestSuite,
@@ -7,7 +7,7 @@ import {
 } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
 import type mysql from "mysql2";
-import { it } from "vitest";
+import { describe, expect, it } from "vitest";
 import StorelyMysql, { createStorely } from "../src/index.js";
 import { parseConnectionString } from "../src/pool.js";
 
@@ -703,4 +703,24 @@ it("createStorely with options object returns a Storely instance", async (t) => 
 	const value = faker.string.alphanumeric(10);
 	await storely.set(key, value);
 	t.expect(await storely.get(key)).toBe(value);
+});
+
+describe("MySQL intervalExpiration deprecation", () => {
+	it("emits DeprecationWarning when old option name used", () => {
+		const warnings: Array<{ name: string; message: string }> = [];
+		const handler = (warning: Error) => {
+			warnings.push({ name: warning.name, message: warning.message });
+		};
+		process.on("warning", handler);
+		try {
+			// biome-ignore lint/suspicious/noExplicitAny: deprecated option
+			new StorelyMysql({ uri: "mysql://localhost/x", intervalExpiration: 60 } as any);
+		} catch {
+			// Connection may fail; we only care that the warning fired.
+		}
+		process.removeListener("warning", handler);
+		const dep = warnings.find((w) => w.name === "DeprecationWarning");
+		expect(dep).toBeDefined();
+		expect(dep?.message).toMatch(/intervalExpirationSeconds/);
+	});
 });

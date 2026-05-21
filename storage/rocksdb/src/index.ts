@@ -33,6 +33,21 @@ export { RocksDBErrorMessages } from "./types.js";
  * const storely = new Storely({ store });
  * ```
  */
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	/** The namespace used to prefix keys for multi-tenant separation. */
 	private _namespace?: string;
@@ -115,6 +130,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 */
 	constructor(storelyOptions?: StorelyRocksDBOptions | string) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/rocksdb");
 
 		if (typeof storelyOptions === "string") {
 			this._uri = storelyOptions;

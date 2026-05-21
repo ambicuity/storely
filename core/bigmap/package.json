@@ -55,16 +55,17 @@
 		"vitest": "^4.0.17"
 	},
 	"peerDependencies": {
-		"@ambicuity/ambicore": "workspace:^"
+		"@ambicuity/storely": "workspace:^"
 	},
 	"tsd": {
 		"directory": "test"
 	},
 	"engines": {
-		"node": ">= 18"
+		"node": ">= 20"
 	},
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"private": true
 }
