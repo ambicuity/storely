@@ -1,7 +1,17 @@
 import { Buffer } from "node:buffer";
-import type { StorelyCompressionAdapter } from "@ambicuity/ambicore";
+import type { StorelyCompressionAdapter } from "@ambicuity/storely";
 import { gzip, ungzip } from "pako";
 import type { Options } from "./types.js";
+
+export class StorelyDecompressionLimitError extends Error {
+	constructor(actualSize: number, maxSize: number) {
+		super(
+			`@ambicuity/compress-gzip: decompressed output (${actualSize} bytes) ` +
+				`exceeds configured maxOutputSize (${maxSize} bytes).`,
+		);
+		this.name = "StorelyDecompressionLimitError";
+	}
+}
 
 /**
  * Gzip compression adapter for Storely.
@@ -16,10 +26,12 @@ import type { Options } from "./types.js";
 export class StorelyGzip implements StorelyCompressionAdapter {
 	private readonly _compressOptions: Options["compress"];
 	private readonly _decompressOptions: Options["decompress"];
+	private readonly _maxOutputSize?: number;
 
 	constructor(options?: Options) {
 		this._compressOptions = options?.compress;
 		this._decompressOptions = options?.decompress;
+		this._maxOutputSize = options?.maxOutputSize;
 	}
 
 	async compress(value: string): Promise<string> {
@@ -29,7 +41,17 @@ export class StorelyGzip implements StorelyCompressionAdapter {
 
 	async decompress(value: string): Promise<string> {
 		const buffer = Buffer.from(value, "base64");
-		return ungzip(buffer, { ...this._decompressOptions, to: "string" });
+		const decompressed = ungzip(buffer, { ...this._decompressOptions, to: "string" });
+		if (
+			this._maxOutputSize !== undefined &&
+			Buffer.byteLength(decompressed) > this._maxOutputSize
+		) {
+			throw new StorelyDecompressionLimitError(
+				Buffer.byteLength(decompressed),
+				this._maxOutputSize,
+			);
+		}
+		return decompressed;
 	}
 }
 

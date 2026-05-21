@@ -10,6 +10,8 @@ Valkey is the open source replacement to Redis which decided to do a [dual licen
 
 We are using the [iovalkey](https://www.npmjs.com/package/iovalkey) which is a Node.js client for Valkey based on the `ioredis` client.
 
+> **Driver note:** this adapter depends on `iovalkey` at `^0.3.x`. `iovalkey` is pre-1.0; its public API may change before its 1.0 release. If your application requires strict API stability, pin a specific minor version via your `package.json` overrides until `iovalkey` reaches 1.0.
+
 ## Table of Contents
 
 - [Install](#install)

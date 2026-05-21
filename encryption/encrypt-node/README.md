@@ -63,6 +63,24 @@ Data encrypted with `@ambicuity/encrypt-node` using AES-GCM or AES-CBC can be de
 
 The `STv0` prefix (`0x53 0x54 0x76 0x30` — ASCII "STv0") versions the wire format so future rotations or AEAD changes can ship without breaking existing data.
 
+## Key rotation
+
+Use `reEncrypt` to rotate a ciphertext under a new key:
+
+```typescript
+import { StorelyEncryptNode, reEncrypt } from "@ambicuity/encrypt-node";
+
+const oldAdapter = new StorelyEncryptNode({ key: oldKey, algorithm: "aes-256-gcm" });
+const newAdapter = new StorelyEncryptNode({ key: newKey, algorithm: "aes-256-gcm" });
+
+for await (const [key, ciphertext] of store.iterator()) {
+    const rotated = reEncrypt(oldAdapter, newAdapter, ciphertext);
+    await store.set(key, rotated);
+}
+```
+
+The ciphertext format (`STv0` envelope) is identical across keys, so you can mix rotated and pre-rotation values during a migration — the new adapter will decrypt new ciphertexts; the old adapter is needed only until every value is rotated.
+
 ## License
 
 [MIT © Ritesh Rana](LICENSE)

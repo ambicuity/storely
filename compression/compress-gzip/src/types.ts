@@ -21,4 +21,15 @@ export type DecompressOptions = Omit<InflateOptions, "to">;
 export type Options = {
 	compress?: CompressOptions;
 	decompress?: DecompressOptions;
+	/**
+	 * Defensive post-decompress size limit (in bytes). When set, the adapter
+	 * throws `StorelyDecompressionLimitError` if the decompressed output
+	 * exceeds this size. Default: undefined (no limit).
+	 *
+	 * Caveat: this is a post-decompress check. The full output buffer is
+	 * allocated before the size is compared. Use as defense-in-depth for
+	 * trusted-but-bounded payloads; for hostile input, also enforce an
+	 * input-size limit at the transport layer.
+	 */
+	maxOutputSize?: number;
 };

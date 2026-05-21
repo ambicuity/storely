@@ -1,7 +1,7 @@
 import { constants as zlibConstants } from "node:zlib";
 import { compressionTestSuite } from "@ambicuity/test-suite";
-import { it } from "vitest";
-import StorelyBrotli from "../src/index.js";
+import { describe, expect, it } from "vitest";
+import StorelyBrotli, { StorelyDecompressionLimitError } from "../src/index.js";
 
 const { BROTLI_PARAM_MODE, BROTLI_PARAM_QUALITY } = zlibConstants;
 
@@ -62,4 +62,25 @@ it("compression/decompression with compression/decompression options", async (t)
 	const compressed = await storely.compress("whatever");
 	const decompressed = await storely.decompress(compressed);
 	t.expect(decompressed).toBe("whatever");
+});
+
+describe("brotli maxOutputSize bomb defense", () => {
+	it("throws StorelyDecompressionLimitError when decompressed output exceeds limit", async () => {
+		const baseline = new StorelyBrotli();
+		const plaintext = "A".repeat(1000);
+		const compressed = await baseline.compress(plaintext);
+
+		const bounded = new StorelyBrotli({ maxOutputSize: 100 });
+		await expect(bounded.decompress(compressed)).rejects.toThrow(StorelyDecompressionLimitError);
+	});
+
+	it("allows decompression under the limit", async () => {
+		const baseline = new StorelyBrotli();
+		const plaintext = "small";
+		const compressed = await baseline.compress(plaintext);
+
+		const bounded = new StorelyBrotli({ maxOutputSize: 1000 });
+		const result = await bounded.decompress(compressed);
+		expect(result).toBe(plaintext);
+	});
 });

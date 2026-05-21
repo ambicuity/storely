@@ -1,7 +1,7 @@
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import { compressionTestSuite } from "@ambicuity/test-suite";
-import { it } from "vitest";
-import StorelyGzip from "../src/index.js";
+import { describe, expect, it } from "vitest";
+import StorelyGzip, { StorelyDecompressionLimitError } from "../src/index.js";
 
 compressionTestSuite(it, new StorelyGzip());
 
@@ -41,4 +41,25 @@ it("decompress should not throw error when empty with gzip", async (t) => {
 it("should not throw error when empty", async (t) => {
 	const storely = new Storely({ store: new Map() });
 	await t.expect(storely.get("foo")).resolves.not.toThrowError();
+});
+
+describe("gzip maxOutputSize bomb defense", () => {
+	it("throws StorelyDecompressionLimitError when decompressed output exceeds limit", async () => {
+		const baseline = new StorelyGzip();
+		const plaintext = "A".repeat(1000);
+		const compressed = await baseline.compress(plaintext);
+
+		const bounded = new StorelyGzip({ maxOutputSize: 100 });
+		await expect(bounded.decompress(compressed)).rejects.toThrow(StorelyDecompressionLimitError);
+	});
+
+	it("allows decompression under the limit", async () => {
+		const baseline = new StorelyGzip();
+		const plaintext = "small";
+		const compressed = await baseline.compress(plaintext);
+
+		const bounded = new StorelyGzip({ maxOutputSize: 1000 });
+		const result = await bounded.decompress(compressed);
+		expect(result).toBe(plaintext);
+	});
 });
