@@ -1,25 +1,20 @@
 
-> ⚠️ **Permanent experimental for 1.x.** The underlying [`memcache`](https://www.npmjs.com/package/memcache)
-> client was last published in 2013 and is unmaintained. This adapter ships
-> for API parity only and is **not supported for production use**. A
-> migration to a maintained client (likely [`memjs`](https://www.npmjs.com/package/memjs))
-> is tracked as post-`1.0.0` work. Cluster 3 added a `commandTimeout` wrapper
-> that mitigates batch-op hangs and Cluster 4 made `clear()` refuse to flush
-> the entire server when a namespace is set, but the unmaintained-client
-> risk remains. Do not put live traffic on this adapter.
+> **Driver**: this adapter uses [`memjs`](https://github.com/memcachier/memjs) (actively maintained).
+> Previously used `memcache@1.x`, which was unmaintained since 2013; that driver was replaced
+> in Cluster 12 of the 2026-05-21 production-readiness work. Cluster 3's `commandTimeout`
+> wrapper and Cluster 4's namespaced-`clear()` guard remain in place.
 
-> Memcache storage adapter for Storely using the [memcache](https://www.npmjs.com/package/memcache) client
+> Memcache storage adapter for Storely using the [memjs](https://www.npmjs.com/package/memjs) client
 [![npm](https://img.shields.io/npm/dm/@ambicuity/memcache)](https://npmjs.com/package/@ambicuity/memcache)
 
 ## Features
 
-- Built on the [memcache](https://www.npmjs.com/package/memcache) package with a fully Promise-based API and TypeScript types
-- TTL support (millisecond input, converted to seconds for memcache)
+- Built on the [memjs](https://www.npmjs.com/package/memjs) package with a fully Promise-based API
+- TTL support (millisecond input, converted to seconds for memcached)
 - Namespace support for key isolation across multiple Storely instances
-- Multiple nodes with consistent hashing (KetamaHash)
-- SASL authentication support
-- AWS ElastiCache Auto Discovery support
-- Retry and backoff support for failed commands
+- Multiple nodes with memjs's built-in consistent hashing
+- SASL PLAIN authentication support
+- Per-operation `commandTimeout` wrapper (Cluster 3) and namespaced-`clear()` guard (Cluster 4)
 - `createStorely` helper for quick setup
 
 ## Table of Contents
@@ -98,7 +93,7 @@ const storely = createStorely({ nodes: ['localhost:11211'] });
 ## Usage
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 const memcache = new StorelyMemcache('localhost:11211');
@@ -123,7 +118,7 @@ await memcache.disconnect();
 ## Usage with Namespaces
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 const memcache = new StorelyMemcache('localhost:11211');
@@ -174,7 +169,7 @@ const memcache = new StorelyMemcache({
 The adapter supports connecting to multiple memcache servers. Keys are distributed across nodes using consistent hashing (KetamaHash):
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 const memcache = new StorelyMemcache({
@@ -193,7 +188,7 @@ Node URIs support multiple formats:
 To connect to a memcache server that requires SASL authentication:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 const memcache = new StorelyMemcache({
@@ -211,7 +206,7 @@ const storely = new Storely({ store: memcache });
 When using AWS ElastiCache, you can enable auto discovery to automatically detect cluster topology changes:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 const memcache = new StorelyMemcache({
@@ -383,7 +378,7 @@ memcache.formatKey('foo'); // 'myapp:foo'
 
 1. Install Memcached and start an instance
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 //set the server to the correct address and port
@@ -402,7 +397,7 @@ const storely = new Storely({ store: memcache});
 7. Google provides further documentation for connecting to and managing your Memcached instance [here](https://cloud.google.com/memorystore/docs/memcached).
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMemcache from '@ambicuity/memcache';
 
 const memcache = new StorelyMemcache("insert the internal google memcached discovery endpoint");

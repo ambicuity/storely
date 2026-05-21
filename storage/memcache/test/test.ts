@@ -1,8 +1,8 @@
 import { EventEmitter } from "node:events";
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import { storageTestSuite, storelyApiTests, storelyValueTests } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import StorelyMemcache, { createStorely } from "../src/index.js";
 
 const snooze = async (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -388,3 +388,23 @@ const store = () => storelyMemcache;
 storelyApiTests(it, Storely, store);
 storelyValueTests(it, Storely, store);
 storageTestSuite(it, store, { iterator: false });
+
+describe("Memcache memjs migration smoke", () => {
+	it("set/get/delete/has round-trips through memjs", async () => {
+		const adapter = new StorelyMemcache(uri);
+		const key = `migration-${faker.string.uuid()}`;
+		expect(await adapter.set(key, "v", 60_000)).toBe(true);
+		expect(await adapter.get(key)).toBe("v");
+		expect(await adapter.has(key)).toBe(true);
+		expect(await adapter.delete(key)).toBe(true);
+		expect(await adapter.get(key)).toBeUndefined();
+		expect(await adapter.has(key)).toBe(false);
+		await adapter.disconnect();
+	});
+
+	it("clear refuses non-destructive namespace flush", async () => {
+		const adapter = new StorelyMemcache(uri);
+		adapter.namespace = "tenant-a";
+		await expect(adapter.clear()).rejects.toThrow(/destructive: true/);
+	});
+});

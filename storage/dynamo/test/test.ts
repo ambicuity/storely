@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: this is a test file
 import process from "node:process";
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import { storageTestSuite, storelyTestSuite } from "@ambicuity/test-suite";
 import { ResourceInUseException } from "@aws-sdk/client-dynamodb";
 import { faker } from "@faker-js/faker";
@@ -638,4 +638,25 @@ it("hasMany retries unprocessed keys", async (t) => {
 	t.expect(result).toEqual([true, true]);
 	t.expect(callCount).toBe(2);
 	dynamo._client.batchGet = originalBatchGet;
+});
+
+describe("DynamoDB batch retry helper", () => {
+	it("deleteMany succeeds for 50 keys via BatchWriteItem chunking", async (t) => {
+		const adapter = new StorelyDynamo({
+			endpoint: dynamoURL,
+			tableName: faker.string.uuid(),
+		});
+
+		const keys = Array.from({ length: 50 }, (_, i) => `batch-retry-key-${i}`);
+		await Promise.all(keys.map((k) => adapter.set(k, "v")));
+
+		const results = await adapter.deleteMany(keys);
+		t.expect(results).toHaveLength(50);
+		t.expect(results.every((r) => r === true)).toBe(true);
+
+		const reads = await adapter.getMany(keys);
+		t.expect(reads.every((v) => v === undefined)).toBe(true);
+
+		await adapter.disconnect();
+	});
 });

@@ -1,7 +1,7 @@
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import { storageTestSuite, storelyIteratorTests, storelyTestSuite } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
-import { beforeEach, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import StorelyPostgres, { createStorely } from "../src/index.js";
 
 const postgresUri = "postgresql://postgres:postgres@localhost:5432/storely_test";
@@ -642,4 +642,28 @@ it("setting clearExpiredInterval to 0 stops an active timer", (t) => {
 	t.expect(storely.clearExpiredInterval).toBe(1000);
 	storely.clearExpiredInterval = 0;
 	t.expect(storely.clearExpiredInterval).toBe(0);
+});
+
+describe("Postgres concurrent init() safety", () => {
+	it("does not deadlock when 10 instances init the same fresh table", async () => {
+		const tableName = `concurrent_init_${Date.now()}`;
+		const uri =
+			process.env.POSTGRES_URI ?? "postgresql://postgres:postgres@localhost:5432/storely_test";
+
+		// Ten concurrent adapter instances pointing at the same DB
+		// and the same brand-new table. The DDL race window opens here.
+		const adapters = Array.from(
+			{ length: 10 },
+			() => new StorelyPostgres({ uri, table: tableName }),
+		);
+
+		// Wait for all to finish initialization by issuing a write.
+		await Promise.all(adapters.map((a) => a.set("probe", "v")));
+
+		// All ten must succeed; subsequent gets must read the value.
+		const reads = await Promise.all(adapters.map((a) => a.get("probe")));
+		expect(reads).toEqual(Array.from({ length: 10 }, () => "v"));
+
+		await Promise.all(adapters.map((a) => a.disconnect()));
+	}, 30_000); // 30s timeout — concurrent inits sometimes take a while
 });
