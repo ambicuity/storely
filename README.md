@@ -117,4 +117,4 @@ We welcome contributions! Here are some ways to get involved:
 
 # License
 
-MIT © Ritesh Rana
+MIT © Ritesh Rana# v1.0.4 release
