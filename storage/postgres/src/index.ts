@@ -131,7 +131,10 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 			/* v8 ignore start -- @preserve */
 			.catch((error) => {
 				this.emit("error", error);
-				throw error; // Re-throw so subsequent queries fail with a clear error
+				// Return a rejecting query function so subsequent calls fail cleanly
+				return async () => {
+					throw error;
+				};
 			});
 		/* v8 ignore stop */
 
