@@ -439,9 +439,10 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 * extracts the `expires` timestamp from the serialized value if present.
 	 * @param key - The key to set. If a namespace is set, the namespace prefix is stripped before storing.
 	 * @param value - The value to store. May be a serialized JSON string containing an `expires` timestamp.
+	 * @param ttl - Optional time-to-live in milliseconds. Not used directly - expires is extracted from value.
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
-	async set(key: string, value: any): Promise<boolean> {
+	async set(key: string, value: any, _ttl?: number): Promise<boolean> {
 		try {
 			const strippedKey = this.removeKeyPrefix(key);
 			const ns = this.getNamespaceValue();

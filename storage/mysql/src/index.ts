@@ -435,10 +435,11 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 	 * If the key already exists, it will be updated.
 	 * @param key - The key to set
 	 * @param value - The value to store
+	 * @param ttl - Optional time-to-live in milliseconds. Not used directly - expires is extracted from value.
 	 * @returns Promise that resolves when the operation completes
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
-	public async set(key: string, value: any): Promise<boolean> {
+	public async set(key: string, value: any, _ttl?: number): Promise<boolean> {
 		try {
 			const strippedKey = this.removeKeyPrefix(key);
 			const ns = this.getNamespaceValue();

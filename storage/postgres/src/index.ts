@@ -411,9 +411,10 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 	 * Sets a key-value pair. Uses an upsert operation via `ON CONFLICT` to insert or update.
 	 * @param key - The key to set.
 	 * @param value - The value to store.
+	 * @param ttl - Optional time-to-live in milliseconds. Not used directly - expires is extracted from value.
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
-	public async set(key: string, value: any): Promise<boolean> {
+	public async set(key: string, value: any, _ttl?: number): Promise<boolean> {
 		try {
 			const strippedKey = this.removeKeyPrefix(key);
 			const expires = this.getExpiresFromValue(value);
