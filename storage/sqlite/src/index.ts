@@ -4,6 +4,7 @@ import Storely, {
 	getExpiresFromValue,
 	type StorelyEntry,
 	type StorelyStorageAdapter,
+	type StorelyStorageCapability,
 	type StorelyStorageGetResult,
 	toTableString,
 } from "@ambicuity/storely";
@@ -105,6 +106,26 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 
 	/** The timer for automatic expired-entry cleanup. */
 	private _clearExpiredTimer: ClearExpiredTimer;
+
+	/** The detected capabilities of this adapter. */
+	private readonly _capabilities: StorelyStorageCapability = {
+		compatible: true,
+		store: "storelyStorage",
+		methods: {
+			get: { exists: true, methodType: "async" },
+			getMany: { exists: true, methodType: "async" },
+			has: { exists: true, methodType: "async" },
+			hasMany: { exists: true, methodType: "async" },
+			set: { exists: true, methodType: "async" },
+			setMany: { exists: true, methodType: "async" },
+			delete: { exists: true, methodType: "async" },
+			deleteMany: { exists: true, methodType: "async" },
+			clear: { exists: true, methodType: "async" },
+			disconnect: { exists: true, methodType: "async" },
+			iterator: { exists: true, methodType: "async" },
+		},
+		inMemory: false,
+	};
 
 	/** The resolved driver name, populated after connection. */
 	private _resolvedDriverName?: string;
@@ -221,6 +242,13 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 */
 	public get namespace(): string | undefined {
 		return this._namespace;
+	}
+
+	/**
+	 * Get the detected capabilities of this adapter.
+	 */
+	public get capabilities(): StorelyStorageCapability {
+		return this._capabilities;
 	}
 
 	/**
