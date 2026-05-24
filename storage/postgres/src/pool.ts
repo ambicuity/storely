@@ -22,6 +22,7 @@ function getCacheKey(uri: string, options: PoolConfig): string {
  */
 const createPoolManager = () => {
 	const pools = new Map<string, Pool>();
+	const endingPools = new Map<string, Promise<void>>();
 
 	return {
 		getPool(uri: string, options: PoolConfig = {}): Pool {
@@ -38,8 +39,16 @@ const createPoolManager = () => {
 			const key = getCacheKey(uri, options);
 			const existingPool = pools.get(key);
 			if (existingPool) {
-				await existingPool.end();
 				pools.delete(key);
+				const existing = endingPools.get(key);
+				if (existing) {
+					await existing;
+				} else {
+					const ending = existingPool.end();
+					endingPools.set(key, ending);
+					await ending;
+					endingPools.delete(key);
+				}
 			}
 		},
 		async endAllPools() {
@@ -50,6 +59,7 @@ const createPoolManager = () => {
 
 			await Promise.all(endings);
 			pools.clear();
+			endingPools.clear();
 		},
 	};
 };
