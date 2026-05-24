@@ -521,7 +521,8 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 
 			const keyToIndex = new Map<string, number>();
 			for (let idx = 0; idx < deleteRequests.length; idx++) {
-				const id = (deleteRequests[idx] as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key?.id as string;
+				const id = (deleteRequests[idx] as { DeleteRequest?: { Key?: { id?: string } } })
+					.DeleteRequest?.Key?.id as string;
 				keyToIndex.set(id, idx);
 			}
 
@@ -529,13 +530,10 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 			const chunkSize = 25;
 			for (let i = 0; i < deleteRequests.length; i += chunkSize) {
 				const chunk = deleteRequests.slice(i, i + chunkSize);
-				const failed = await this.batchWriteWithBackoff(
-					chunk,
-					(req) => {
-						const id = (req as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key?.id;
-						return id ? keyToIndex.get(id) : undefined;
-					},
-				);
+				const failed = await this.batchWriteWithBackoff(chunk, (req) => {
+					const id = (req as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key?.id;
+					return id ? keyToIndex.get(id) : undefined;
+				});
 				for (const idx of failed) {
 					failedIndices.add(idx);
 				}
