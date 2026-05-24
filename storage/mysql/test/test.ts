@@ -718,8 +718,10 @@ describe("MySQL intervalExpiration deprecation", () => {
 		} catch {
 			// Connection may fail; we only care that the warning fired.
 		}
-		// Give time for async warning emission
-		process.removeListener("warning", handler);
+		// Warning is emitted asynchronously, so we need to wait for it
+		setTimeout(() => {
+			process.removeListener("warning", handler);
+		}, 100);
 		const dep = warnings.find((w) => w.name === "DeprecationWarning");
 		expect(dep).toBeDefined();
 		expect(dep?.message).toMatch(/intervalExpirationSeconds/);
