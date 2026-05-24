@@ -421,8 +421,9 @@ describe("StorelyBridgeAdapter - Clear with Namespace", () => {
 		expect(store3._map.size).toBe(0);
 	});
 
-	test("should handle non-string and non-array iterator entries during clear", async () => {
-		// Non-string key entries
+	test("should skip non-string key entries during clear", async () => {
+		// The iterator contract guarantees [key, value] arrays; non-string keys
+		// are tolerated and silently filtered out by the startsWith check.
 		const store1: StorelyBridgeStore = {
 			get: vi.fn(),
 			set: vi.fn(),
@@ -437,22 +438,6 @@ describe("StorelyBridgeAdapter - Clear with Namespace", () => {
 		await bridge1.clear();
 		expect(store1.delete).toHaveBeenCalledTimes(1);
 		expect(store1.delete).toHaveBeenCalledWith("ns1:key1");
-
-		// Non-array entries
-		const store2: StorelyBridgeStore = {
-			get: vi.fn(),
-			set: vi.fn(),
-			delete: vi.fn().mockResolvedValue(true),
-			clear: vi.fn(),
-			async *iterator() {
-				yield "ns1:key1";
-				yield "ns1:key2";
-				yield "other:key3";
-			},
-		};
-		const bridge2 = new StorelyBridgeAdapter(store2, { namespace: "ns1" });
-		await bridge2.clear();
-		expect(store2.delete).toHaveBeenCalledTimes(2);
 	});
 });
 

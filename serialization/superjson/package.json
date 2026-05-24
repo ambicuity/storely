@@ -62,5 +62,10 @@
 	"private": true,
 	"engines": {
 		"node": ">= 20"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jaredwray/storely.git",
+		"directory": "serialization/superjson"
 	}
 }

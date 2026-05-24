@@ -58,6 +58,11 @@ export type { StorelyStatsOptions, StorelyTelemetryEvent } from "../stats.js";
 /**
  * Hook names for intercepting Storely operations.
  * Register hooks via `storely.on(StorelyHooks.BEFORE_SET, callback)` to run logic before/after operations.
+ *
+ * Hook configuration. See `addHook` and `hook` on the Storely instance.
+ *
+ * Hooks fire in registration order; primary hook before alias hooks. With
+ * `throwOnHookError: false` (default), hook failures do not abort the chain.
  */
 export enum StorelyHooks {
 	/** @deprecated Use BEFORE_SET instead */

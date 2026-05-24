@@ -660,3 +660,25 @@ describe("DynamoDB batch retry helper", () => {
 		await adapter.disconnect();
 	});
 });
+
+describe("DynamoDB namespace prefix collision", () => {
+	it("clear('ns') does not delete keys belonging to 'ns1'", async (t) => {
+		const tableName = `storely-collision-${faker.string.uuid()}`;
+		const opts = {
+			endpoint: dynamoURL,
+			tableName,
+		};
+		const nsA = new StorelyDynamo({ ...opts, namespace: "ns" });
+		const nsB = new StorelyDynamo({ ...opts, namespace: "ns1" });
+
+		await nsA.set("key", "v-ns");
+		await nsB.set("key", "v-ns1");
+
+		await nsA.clear();
+		t.expect(await nsA.get("key")).toBeUndefined();
+		t.expect(await nsB.get("key")).toBe("v-ns1");
+
+		await nsB.disconnect();
+		await nsA.disconnect();
+	});
+});

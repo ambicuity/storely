@@ -46,7 +46,7 @@ npm install --save storely @ambicuity/mongo
 ## Usage
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyMongo from '@ambicuity/mongo';
 
 const storely = new Storely(new StorelyMongo('mongodb://user:pass@localhost:27017/dbname'));
@@ -535,6 +535,16 @@ Remove GridFS files that have not been accessed for a specified duration.
 const store = new StorelyMongo({ url: 'mongodb://localhost:27017', useGridFS: true });
 await store.clearUnusedFor(3600); // remove files unused for 1 hour
 ```
+
+## GridFS limitations
+
+When `useGridFS: true`, this adapter stores values as GridFS files. Be aware:
+
+- Per-file overhead: each value carries ~256 bytes of metadata regardless of payload size. Storing many small values via GridFS is inefficient compared to the default document mode.
+- No connection pooling for bulk operations: GridFS uploads each go through their own stream. `setMany` with large GridFS batches will allocate many concurrent streams.
+- Stream-error emission: if a GridFS upload fails mid-stream (e.g. connection drop), `set()` returns `false` AND emits an `error` event. Listen to `error` if you need detail about why a write failed.
+
+For high-frequency key-value workloads, leave `useGridFS` at its default (`false`) — the document-mode store is significantly more efficient.
 
 ## License
 

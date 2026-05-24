@@ -775,6 +775,12 @@ export default class StorelyKeyDB<T> extends Hookified implements StorelyStorage
 				cursor = result.cursor.toString();
 				let { keys } = result;
 
+				// When no namespace is configured, the iterator yields keys that DON'T
+				// contain the separator character. This is a heuristic to avoid leaking
+				// keys belonging to other namespaces sharing the same KeyDB instance.
+				// PATHOLOGICAL EDGE CASE: keys naturally containing the separator (e.g.
+				// "user:123" with default separator "::") will be skipped. Use a
+				// non-default separator if your keys may contain ":" naturally.
 				if (!this._namespace && !this._noNamespaceAffectsAll) {
 					keys = keys.filter((key) => !key.includes(this._keyPrefixSeparator));
 				}

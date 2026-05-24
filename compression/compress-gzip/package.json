@@ -66,5 +66,10 @@
 		"dist",
 		"LICENSE"
 	],
-	"private": true
+	"private": true,
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jaredwray/storely.git",
+		"directory": "compression/compress-gzip"
+	}
 }

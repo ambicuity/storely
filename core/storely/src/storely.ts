@@ -1261,6 +1261,15 @@ export class Storely<GenericValue = any> extends Hookified {
 	/**
 	 * Fires a hook under its new name and also under the deprecated alias (if any),
 	 * so that integrations still subscribing to the old PRE_/POST_ names keep working.
+	 *
+	 * **Ordering & failure semantics:**
+	 * - Hooks fire in registration order (Hookified's contract).
+	 * - The primary hook completes before the alias hook starts.
+	 * - If a hook throws and `throwOnHookError` is `false` (the default), subsequent
+	 *   hooks STILL fire — the error is logged via the `error` event but the chain
+	 *   continues. To abort the chain on first failure, set `throwOnHookError: true`.
+	 * - `hook()` is awaited; sequential semantics are preserved regardless of how
+	 *   many handlers are registered for the event.
 	 */
 	private async hookWithDeprecated(
 		event: string,

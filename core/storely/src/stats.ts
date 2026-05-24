@@ -1,4 +1,5 @@
 import type { IEventEmitter } from "hookified";
+import { evictOldestEntry } from "./utils.js";
 
 /**
  * Structure of a telemetry event emitted by Storely.
@@ -107,42 +108,87 @@ export class StorelyStats {
 	}
 
 	/**
-	 * LRU-bounded map of key to hit count.
-	 *
-	 * Returns the live internal map. Treat it as read-only — external
-	 * mutation will corrupt the LRU ordering invariant. (We could return
-	 * a snapshot copy here, but it would break callers that read
-	 * `stats.hitKeys.get(key)` in tight loops where allocation matters.)
+	 * Snapshot of the hit-keys map (allocation per call). Safe to mutate or
+	 * iterate without affecting the LRU. For zero-allocation read access (e.g.
+	 * a tight loop where you trust the consumer not to mutate), use `liveHitKeys`.
 	 */
 	public get hitKeys(): Map<string, number> {
+		return new Map(this.hitKeysMap);
+	}
+
+	/**
+	 * Live reference to the hit-keys Map. Treat as read-only; mutation corrupts
+	 * the LRU invariant. Useful for zero-allocation hot paths.
+	 */
+	public get liveHitKeys(): Map<string, number> {
 		return this.hitKeysMap;
 	}
 
 	/**
-	 * LRU-bounded map of key to miss count. Live map; treat as read-only.
+	 * Snapshot of the miss-keys map (allocation per call). Safe to mutate or
+	 * iterate without affecting the LRU. For zero-allocation read access (e.g.
+	 * a tight loop where you trust the consumer not to mutate), use `liveMissKeys`.
 	 */
 	public get missKeys(): Map<string, number> {
+		return new Map(this.missKeysMap);
+	}
+
+	/**
+	 * Live reference to the miss-keys Map. Treat as read-only; mutation corrupts
+	 * the LRU invariant. Useful for zero-allocation hot paths.
+	 */
+	public get liveMissKeys(): Map<string, number> {
 		return this.missKeysMap;
 	}
 
 	/**
-	 * LRU-bounded map of key to set count.
+	 * Snapshot of the set-keys map (allocation per call). Safe to mutate or
+	 * iterate without affecting the LRU. For zero-allocation read access (e.g.
+	 * a tight loop where you trust the consumer not to mutate), use `liveSetKeys`.
 	 */
 	public get setKeys(): Map<string, number> {
+		return new Map(this.setKeysMap);
+	}
+
+	/**
+	 * Live reference to the set-keys Map. Treat as read-only; mutation corrupts
+	 * the LRU invariant. Useful for zero-allocation hot paths.
+	 */
+	public get liveSetKeys(): Map<string, number> {
 		return this.setKeysMap;
 	}
 
 	/**
-	 * LRU-bounded map of key to delete count.
+	 * Snapshot of the delete-keys map (allocation per call). Safe to mutate or
+	 * iterate without affecting the LRU. For zero-allocation read access (e.g.
+	 * a tight loop where you trust the consumer not to mutate), use `liveDeleteKeys`.
 	 */
 	public get deleteKeys(): Map<string, number> {
+		return new Map(this.deleteKeysMap);
+	}
+
+	/**
+	 * Live reference to the delete-keys Map. Treat as read-only; mutation corrupts
+	 * the LRU invariant. Useful for zero-allocation hot paths.
+	 */
+	public get liveDeleteKeys(): Map<string, number> {
 		return this.deleteKeysMap;
 	}
 
 	/**
-	 * LRU-bounded map of key to error count.
+	 * Snapshot of the error-keys map (allocation per call). Safe to mutate or
+	 * iterate without affecting the LRU. For zero-allocation read access (e.g.
+	 * a tight loop where you trust the consumer not to mutate), use `liveErrorKeys`.
 	 */
 	public get errorKeys(): Map<string, number> {
+		return new Map(this.errorKeysMap);
+	}
+
+	/**
+	 * Live reference to the error-keys Map. Treat as read-only; mutation corrupts
+	 * the LRU invariant. Useful for zero-allocation hot paths.
+	 */
+	public get liveErrorKeys(): Map<string, number> {
 		return this.errorKeysMap;
 	}
 
@@ -241,10 +287,7 @@ export class StorelyStats {
 		map.delete(compositeKey);
 		map.set(compositeKey, current + 1);
 		if (map.size > this.maxEntries) {
-			const first = map.keys().next().value;
-			if (first !== undefined) {
-				map.delete(first);
-			}
+			evictOldestEntry(map);
 		}
 	}
 

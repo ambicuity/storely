@@ -438,6 +438,10 @@ await memcache.disconnect();
 
 The `buffer` polyfill dependency has been removed. Values are now handled as strings instead of Buffers.
 
+### Shutdown-race caveat
+
+The per-batch-operation timeout (`commandTimeout`) is implemented with `setTimeout(...).unref()` so it does not keep the process alive on shutdown. As a side effect, if the timeout fires AFTER the main event loop is empty (i.e. the process is already exiting), the timeout callback may not run. This is best-effort cancellation; for guaranteed deadlines, also enforce a deadline at the call site (e.g. with `AbortController` if you're wrapping the adapter).
+
 ## License
 
 [MIT © Ritesh Rana](LICENSE)

@@ -2,7 +2,7 @@ import Storely, {
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
 import { Hookified } from "hookified";
 import { resolveDriver } from "./drivers/index.js";
 import type { SqliteDriver, SqliteDriverName } from "./drivers/types.js";
@@ -45,7 +45,7 @@ function escapeIdentifier(identifier: string): string {
  * @example
  * ```ts
  * import StorelySqlite from '@ambicuity/sqlite';
- * import Storely from '@ambicuity/ambicore';
+ * import Storely from '@ambicuity/storely';
  *
  * const store = new StorelySqlite('sqlite://path/to/db.sqlite');
  * const storely = new Storely({ store });
@@ -660,7 +660,7 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 * @yields A `[key, value]` tuple for each entry.
 	 */
 	async *iterator() {
-		const limit = this._iterationLimit > 0 ? this._iterationLimit : 10;
+		const limit = this._iterationLimit;
 		const ns = this.getNamespaceValue();
 		let lastKey: string | null = null;
 

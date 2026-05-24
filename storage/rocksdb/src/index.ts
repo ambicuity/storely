@@ -770,8 +770,10 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 		if (this._tempDir) {
 			try {
 				rmSync(this._tempDir, { recursive: true, force: true });
-			} catch {
-				// Ignore cleanup errors for temp directories
+			} catch (err) {
+				// Emit so observers can detect leaked temp dirs; do not throw —
+				// disconnect must be best-effort.
+				this.emit("error", err);
 			}
 			this._tempDir = undefined;
 		}
