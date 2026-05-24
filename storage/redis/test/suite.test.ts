@@ -14,4 +14,4 @@ afterAll(async () => {
 
 storelyTestSuite(it, Storely, store);
 storelyIteratorTests(it, Storely, store);
-storageTestSuite(it, store);
+storageTestSuite(it, store, { concurrency: true });

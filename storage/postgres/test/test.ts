@@ -9,7 +9,7 @@ const postgresUri = "postgresql://postgres:postgres@localhost:5432/storely_test"
 const store = () => new StorelyPostgres({ uri: postgresUri, iterationLimit: 2 });
 storelyTestSuite(it, Storely, store);
 storelyIteratorTests(it, Storely, store);
-storageTestSuite(it, store, { ttl: false });
+storageTestSuite(it, store, { ttl: false, concurrency: true });
 
 beforeEach(async () => {
 	const storely = store();
