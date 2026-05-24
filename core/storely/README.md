@@ -751,6 +751,24 @@ Returns a promise which resolves to `true`.
 
 Set multiple values using `StorelyEntry<Value>` objects (`{ key: string, value: Value, ttl?: number }`). The `Value` type is inferred from the entries provided.
 
+### Atomicity Guarantees
+
+The atomicity of `setMany` varies by adapter:
+
+| Adapter | Atomicity | Notes |
+|---------|-----------|-------|
+| **Redis** | Transactional | Uses `MULTI/EXEC` with per-entry tracking. Cluster mode groups by hash slot. |
+| **PostgreSQL** | Atomic | Single `INSERT ... UNNEST ... ON CONFLICT` statement. |
+| **MySQL** | Atomic | Single `INSERT ... ON DUPLICATE KEY UPDATE` statement. |
+| **SQLite** | Batched | Batches at 249 entries (999 param limit). Each batch is atomic. |
+| **MongoDB** | Per-entry | Uses `bulkWrite` with per-entry error tracking. |
+| **DynamoDB** | Per-entry | Uses `BatchWriteItem` with retry and per-entry tracking. |
+| **Etcd** | None | Parallel `Promise.allSettled`. No atomicity. |
+| **RocksDB** | Batched | Uses `db.batch()`. Each batch is atomic. |
+| **Memory** | None | Sequential `set()` calls. |
+
+If you need guaranteed atomicity, use a transaction-capable adapter (PostgreSQL, MySQL, MongoDB) or keep batch sizes small.
+
 ## .get(key, [options])
 
 Returns a promise which resolves to the retrieved value.
