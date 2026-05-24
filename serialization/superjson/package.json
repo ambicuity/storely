@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/serialize-superjson",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "SuperJSON serialization adapter for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/encrypt-node",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "Node.js crypto encryption adapter for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

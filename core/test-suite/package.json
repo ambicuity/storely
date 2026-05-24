@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/test-suite",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "Test suite for Storely API compliancy",
 	"type": "module",
 	"main": "./dist/index.mjs",

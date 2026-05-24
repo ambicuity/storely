@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/valkey",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "Valkey storage adapter for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

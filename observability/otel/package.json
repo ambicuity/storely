@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/otel",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "OpenTelemetry instrumentation for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

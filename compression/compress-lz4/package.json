@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/compress-lz4",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "lz4 compression for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

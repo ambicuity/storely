@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/compress-brotli",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "brotli compression for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/mongo",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "MongoDB storage adapter for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

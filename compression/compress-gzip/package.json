@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/compress-gzip",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "gzip compression for Storely",
 	"type": "module",
 	"main": "./dist/index.mjs",

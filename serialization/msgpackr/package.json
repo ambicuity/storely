@@ -1,6 +1,6 @@
 {
 	"name": "@ambicuity/serialize-msgpackr",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "MessagePack serialization adapter for Storely using msgpackr",
 	"type": "module",
 	"main": "./dist/index.mjs",
