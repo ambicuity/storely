@@ -2,7 +2,7 @@ import { faker } from "@faker-js/faker";
 import type { StorageFn, TestFunction } from "./types.js";
 
 interface ClearExpiredCapable {
-	clearExpired(): Promise<boolean | void>;
+	clearExpired(): Promise<boolean | undefined>;
 }
 
 function hasClearExpired(s: unknown): s is ClearExpiredCapable {
