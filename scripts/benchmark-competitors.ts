@@ -8,11 +8,17 @@
  * - Storely (in-memory, with JSON serialization)
  * - Native Map (baseline)
  * - lru-cache
+ * - Keyv
+ * - node-cache
+ * - unstorage
  */
 
 async function main() {
 	const { default: Storely } = await import("@ambicuity/storely");
 	const { createLRU } = await import("lru.min");
+	const { default: Keyv } = await import("keyv");
+	const NodeCache = (await import("node-cache")).default;
+	const { createStorage } = await import("unstorage");
 
 	const iterations = 10000;
 	const keys = Array.from({ length: iterations }, (_, i) => `key:${i}`);
@@ -83,6 +89,45 @@ async function main() {
 	}
 	const lruTime = (performance.now() - lruStart) / 5;
 
+	// --- Keyv ---
+	const keyv = new Keyv();
+	const keyvStart = performance.now();
+	for (let r = 0; r < 5; r++) {
+		for (let i = 0; i < iterations; i++) {
+			await keyv.set(keys[i], values[i]);
+		}
+		for (let i = 0; i < iterations; i++) {
+			await keyv.get(keys[i]);
+		}
+	}
+	const keyvTime = (performance.now() - keyvStart) / 5;
+
+	// --- node-cache ---
+	const nodeCache = new NodeCache();
+	const nodeCacheStart = performance.now();
+	for (let r = 0; r < 5; r++) {
+		for (let i = 0; i < iterations; i++) {
+			nodeCache.set(keys[i], values[i]);
+		}
+		for (let i = 0; i < iterations; i++) {
+			nodeCache.get(keys[i]);
+		}
+	}
+	const nodeCacheTime = (performance.now() - nodeCacheStart) / 5;
+
+	// --- unstorage ---
+	const unstorage = createStorage();
+	const unstorageStart = performance.now();
+	for (let r = 0; r < 5; r++) {
+		for (let i = 0; i < iterations; i++) {
+			await unstorage.setItem(keys[i], values[i]);
+		}
+		for (let i = 0; i < iterations; i++) {
+			await unstorage.getItem(keys[i]);
+		}
+	}
+	const unstorageTime = (performance.now() - unstorageStart) / 5;
+
 	// --- Batch operations ---
 	const storelyBatch = new Storely({ serialization: false });
 	const batchStart = performance.now();
@@ -96,11 +141,17 @@ async function main() {
 	// Print results
 	const results = [
 		{ name: "Native Map (baseline)", time: mapTime },
+		{ name: "lru-cache", time: lruTime },
+		{ name: "node-cache", time: nodeCacheTime },
 		{ name: "Storely (memory, fast-path)", time: storelyFastTime },
 		{ name: "Storely (memory, JSON)", time: storelyJsonTime },
-		{ name: "lru-cache", time: lruTime },
+		{ name: "Keyv", time: keyvTime },
+		{ name: "unstorage", time: unstorageTime },
 		{ name: "Storely setMany/getMany (100 keys)", time: batchTime },
 	];
+
+	// Sort by time
+	results.sort((a, b) => a.time - b.time);
 
 	for (const r of results) {
 		const ops = Math.round((iterations * 2) / (r.time / 1000));
@@ -121,6 +172,9 @@ async function main() {
 	console.log(`• Storely fast-path overhead: ${((storelyFastTime / mapTime - 1) * 100).toFixed(1)}% vs Native Map`);
 	console.log(`• Storely JSON overhead: ${((storelyJsonTime / mapTime - 1) * 100).toFixed(1)}% vs Native Map`);
 	console.log(`• Storely vs lru-cache: ${(storelyFastTime / lruTime).toFixed(1)}x slower`);
+	console.log(`• Storely vs Keyv: ${(storelyFastTime / keyvTime).toFixed(1)}x ${storelyFastTime < keyvTime ? 'faster' : 'slower'}`);
+	console.log(`• Storely vs node-cache: ${(storelyFastTime / nodeCacheTime).toFixed(1)}x ${storelyFastTime < nodeCacheTime ? 'faster' : 'slower'}`);
+	console.log(`• Storely vs unstorage: ${(storelyFastTime / unstorageTime).toFixed(1)}x ${storelyFastTime < unstorageTime ? 'faster' : 'slower'}`);
 	console.log(`• Batch operations (100 keys): ${batchTime.toFixed(2)} ms`);
 }
 
