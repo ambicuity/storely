@@ -42,6 +42,12 @@ export type { StorelyStatsOptions, StorelyTelemetryEvent } from "./stats.js";
 export { StorelyStats } from "./stats.js";
 export { Storely, Storely as default } from "./storely.js";
 export type {
+	StorelyTransactionAdapter,
+	StorelyTransactionContext,
+	StorelyTransactionOptions,
+} from "./transaction.js";
+export { isTransactionAdapter } from "./transaction.js";
+export type {
 	StorelyCompression,
 	StorelyCompressionAdapter,
 	StorelyEncryptionAdapter,
