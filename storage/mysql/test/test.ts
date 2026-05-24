@@ -706,7 +706,7 @@ it("createStorely with options object returns a Storely instance", async (t) => 
 });
 
 describe("MySQL intervalExpiration deprecation", () => {
-	it("emits DeprecationWarning when old option name used", () => {
+	it("emits DeprecationWarning when old option name used", async () => {
 		const warnings: Array<{ name: string; message: string }> = [];
 		const handler = (warning: Error) => {
 			warnings.push({ name: warning.name, message: warning.message });
@@ -718,10 +718,8 @@ describe("MySQL intervalExpiration deprecation", () => {
 		} catch {
 			// Connection may fail; we only care that the warning fired.
 		}
-		// Warning is emitted asynchronously, so we need to wait for it
-		setTimeout(() => {
-			process.removeListener("warning", handler);
-		}, 100);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		process.removeListener("warning", handler);
 		const dep = warnings.find((w) => w.name === "DeprecationWarning");
 		expect(dep).toBeDefined();
 		expect(dep?.message).toMatch(/intervalExpirationSeconds/);
