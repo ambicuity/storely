@@ -1,4 +1,5 @@
 import Storely, {
+	getExpiresFromValue,
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
@@ -11,11 +12,9 @@ import type { StorelyMysqlOptions } from "./types.js";
 /**
  * Escapes a MySQL identifier (table/column name) to prevent SQL injection.
  * Handles database-qualified names like "mydb.table" by escaping each segment.
- * Uses backtick escaping as per MySQL standards.
+ * Uses backtick escaping as per MySQL standards (not double-quote like PostgreSQL/SQLite).
  */
 function escapeIdentifier(identifier: string): string {
-	// Split on '.' to handle database-qualified names (e.g., "mydb.cache")
-	// Escape each segment individually, then join with '.'
 	return identifier
 		.split(".")
 		.map((segment) => `\`${segment.replace(/`/g, "``")}\``)
@@ -702,28 +701,11 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 
 	/**
 	 * Extracts the expires timestamp from a serialized value.
-	 * @param value - The serialized value (string or object)
-	 * @returns The expires timestamp in milliseconds, or null if not present
+	 * Delegates to the shared {@link getExpiresFromValue} utility.
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: value can be any type
 	private getExpiresFromValue(value: any): number | null {
-		// biome-ignore lint/suspicious/noExplicitAny: parsed data can be any type
-		let data: any;
-		if (typeof value === "string") {
-			try {
-				data = JSON.parse(value);
-			} catch {
-				return null;
-			}
-		} else {
-			data = value;
-		}
-
-		if (data && typeof data === "object" && typeof data.expires === "number") {
-			return data.expires;
-		}
-
-		return null;
+		return getExpiresFromValue(value);
 	}
 
 	/**

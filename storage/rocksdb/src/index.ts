@@ -8,6 +8,7 @@ import type {
 	StorelyStorageAdapter,
 	StorelyStorageGetResult,
 } from "@ambicuity/storely";
+import { ClearExpiredTimer } from "@ambicuity/storely";
 // @ts-expect-error - @nxtedition/rocksdb ships no type declarations
 import { RocksLevel } from "@nxtedition/rocksdb";
 import { Hookified } from "hookified";
@@ -92,8 +93,8 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 */
 	private _clearExpiredInterval = 0;
 
-	/** The timer reference for the automatic expired-entry cleanup interval. */
-	private _clearExpiredTimer?: ReturnType<typeof setInterval>;
+	/** The timer for automatic expired-entry cleanup. */
+	private _clearExpiredTimer: ClearExpiredTimer;
 
 	/** The RocksDB log verbosity level. */
 	private _infoLogLevel: StorelyRocksDBOptions["infoLogLevel"] = "warn";
@@ -165,7 +166,11 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 			});
 		this.ready.catch(() => {});
 
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer = new ClearExpiredTimer({
+			interval: this._clearExpiredInterval,
+			onTick: () => this.clearExpired(),
+			onError: (error) => this.emit("error", error),
+		});
 	}
 
 	/**
@@ -266,7 +271,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 */
 	public set clearExpiredInterval(value: number) {
 		this._clearExpiredInterval = value;
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer.interval = value;
 	}
 
 	/**
@@ -757,7 +762,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 * directory if the database was opened with `:memory:`.
 	 */
 	async disconnect(): Promise<void> {
-		this.stopClearExpiredTimer();
+		this._clearExpiredTimer.stop();
 		try {
 			await this._dbInstance.close();
 		} catch (error: any) {
@@ -905,37 +910,6 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 		}
 
 		throw new Error(RocksDBErrorMessages.InvalidURI);
-	}
-
-	/**
-	 * Starts (or restarts) the automatic expired-entry cleanup interval.
-	 *
-	 * If the interval is `0` or negative, any existing timer is stopped.
-	 * The timer is unreffed so it does not prevent the Node.js process from exiting.
-	 */
-	private startClearExpiredTimer(): void {
-		this.stopClearExpiredTimer();
-		if (this._clearExpiredInterval > 0) {
-			this._clearExpiredTimer = setInterval(async () => {
-				try {
-					await this.clearExpired();
-				} catch (error: any) {
-					this.emit("error", error);
-				}
-			}, this._clearExpiredInterval);
-			this._clearExpiredTimer.unref();
-		}
-	}
-
-	/**
-	 * Stops the automatic expired-entry cleanup interval if running
-	 * and clears the timer reference.
-	 */
-	private stopClearExpiredTimer(): void {
-		if (this._clearExpiredTimer) {
-			clearInterval(this._clearExpiredTimer);
-			this._clearExpiredTimer = undefined;
-		}
 	}
 
 	/**

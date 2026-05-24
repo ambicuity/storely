@@ -1,38 +1,16 @@
 import Storely, {
+	ClearExpiredTimer,
+	escapeIdentifier,
+	getExpiresFromValue,
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
+	toTableString,
 } from "@ambicuity/storely";
 import { Hookified } from "hookified";
 import { resolveDriver } from "./drivers/index.js";
 import type { SqliteDriver, SqliteDriverName } from "./drivers/types.js";
 import type { Db, DbClose, DbQuery, StorelySqliteOptions } from "./types.js";
-
-/**
- * Sanitizes a table name for safe use in SQL statements.
- * Strips all non-alphanumeric characters (except underscores) and ensures
- * the name starts with a letter (prepends `_` if it starts with a digit).
- * @param input - The raw table name to sanitize.
- * @returns The sanitized table name.
- * @throws If the sanitized result is empty (input contained only special characters).
- */
-const toTableString = (input: string) => {
-	const sanitized = String(input).replace(/[^a-zA-Z0-9_]/g, "");
-	if (sanitized.length === 0) {
-		throw new Error("Invalid table name: must contain alphanumeric characters");
-	}
-	return /^[a-zA-Z]/.test(sanitized) ? sanitized : `_${sanitized}`;
-};
-
-/**
- * Escapes a SQL identifier (table/index name) to prevent SQL injection.
- * Uses double-quote escaping as per the SQL standard supported by SQLite.
- * @param identifier - The raw identifier to escape.
- * @returns The escaped identifier wrapped in double quotes.
- */
-function escapeIdentifier(identifier: string): string {
-	return `"${identifier.replace(/"/g, '""')}"`;
-}
 
 /**
  * SQLite storage adapter for Storely.
@@ -125,8 +103,8 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 */
 	private _clearExpiredInterval = 0;
 
-	/** The timer reference for the automatic expired-entry cleanup interval. */
-	private _clearExpiredTimer?: ReturnType<typeof setInterval>;
+	/** The timer for automatic expired-entry cleanup. */
+	private _clearExpiredTimer: ClearExpiredTimer;
 
 	/** The resolved driver name, populated after connection. */
 	private _resolvedDriverName?: string;
@@ -230,7 +208,11 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 		// Suppress unhandled-rejection when callers never await ready
 		this.ready.catch(() => {});
 
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer = new ClearExpiredTimer({
+			interval: this._clearExpiredInterval,
+			onTick: () => this.clearExpired(),
+			onError: (error) => this.emit("error", error),
+		});
 	}
 
 	/**
@@ -384,7 +366,7 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 */
 	public set clearExpiredInterval(value: number) {
 		this._clearExpiredInterval = value;
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer.interval = value;
 	}
 
 	/**
@@ -719,7 +701,7 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 * before process exit to avoid hanging connections.
 	 */
 	async disconnect() {
-		this.stopClearExpiredTimer();
+		this._clearExpiredTimer.stop();
 		await this.close();
 	}
 
@@ -783,54 +765,7 @@ export class StorelySqlite extends Hookified implements StorelyStorageAdapter {
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
 	private getExpiresFromValue(value: any): number | null {
-		// biome-ignore lint/suspicious/noExplicitAny: type format
-		let data: any;
-		if (typeof value === "string") {
-			try {
-				data = JSON.parse(value);
-			} catch {
-				return null;
-			}
-		} else {
-			data = value;
-		}
-
-		if (data && typeof data === "object" && typeof data.expires === "number") {
-			return data.expires;
-		}
-
-		return null;
-	}
-
-	/**
-	 * Starts (or restarts) the automatic expired-entry cleanup interval.
-	 * If the interval is `0` or negative, any existing timer is stopped.
-	 * The timer is unreffed so it does not prevent the Node.js process from exiting.
-	 */
-	private startClearExpiredTimer(): void {
-		this.stopClearExpiredTimer();
-		if (this._clearExpiredInterval > 0) {
-			this._clearExpiredTimer = setInterval(async () => {
-				try {
-					await this.clearExpired();
-				} catch (error) {
-					/* v8 ignore next -- @preserve */
-					this.emit("error", error);
-				}
-			}, this._clearExpiredInterval);
-			this._clearExpiredTimer.unref();
-		}
-	}
-
-	/**
-	 * Stops the automatic expired-entry cleanup interval if running
-	 * and clears the timer reference.
-	 */
-	private stopClearExpiredTimer(): void {
-		if (this._clearExpiredTimer) {
-			clearInterval(this._clearExpiredTimer);
-			this._clearExpiredTimer = undefined;
-		}
+		return getExpiresFromValue(value);
 	}
 
 	/**
