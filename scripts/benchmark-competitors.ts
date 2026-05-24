@@ -138,10 +138,24 @@ async function main() {
 	}
 	const batchTime = (performance.now() - batchStart) / 5;
 
+	// --- Storely sync API ---
+	const storelySync = new Storely({ serialization: false });
+	const storelySyncStart = performance.now();
+	for (let r = 0; r < 5; r++) {
+		for (let i = 0; i < iterations; i++) {
+			storelySync.setSync(keys[i], values[i]);
+		}
+		for (let i = 0; i < iterations; i++) {
+			storelySync.getSync(keys[i]);
+		}
+	}
+	const storelySyncTime = (performance.now() - storelySyncStart) / 5;
+
 	// Print results
 	const results = [
 		{ name: "Native Map (baseline)", time: mapTime },
 		{ name: "lru-cache", time: lruTime },
+		{ name: "Storely (memory, sync API)", time: storelySyncTime },
 		{ name: "node-cache", time: nodeCacheTime },
 		{ name: "Storely (memory, fast-path)", time: storelyFastTime },
 		{ name: "Storely (memory, JSON)", time: storelyJsonTime },
