@@ -499,33 +499,51 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 
 			if (keys.length === 0) return [];
 
-			const deleteRequests = keys.map((key) => ({
-				DeleteRequest: {
-					Key: { id: this.formatKey(key) },
-				},
-			}));
+			const existingKeys = await this.hasMany(keys);
 
-			const results = new Array<boolean>(keys.length).fill(true);
+			const deleteRequests: Array<Record<string, unknown>> = [];
+			const deleteIndices: number[] = [];
+
+			for (let i = 0; i < keys.length; i++) {
+				if (existingKeys[i]) {
+					deleteRequests.push({
+						DeleteRequest: {
+							Key: { id: this.formatKey(keys[i]) },
+						},
+					});
+					deleteIndices.push(i);
+				}
+			}
+
+			const results = new Array<boolean>(keys.length).fill(false);
+
+			if (deleteRequests.length === 0) return results;
 
 			const keyToIndex = new Map<string, number>();
 			for (let idx = 0; idx < deleteRequests.length; idx++) {
-				const id = deleteRequests[idx].DeleteRequest.Key.id as string;
+				const id = (deleteRequests[idx] as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key?.id as string;
 				keyToIndex.set(id, idx);
 			}
 
+			const failedIndices = new Set<number>();
 			const chunkSize = 25;
 			for (let i = 0; i < deleteRequests.length; i += chunkSize) {
 				const chunk = deleteRequests.slice(i, i + chunkSize);
 				const failed = await this.batchWriteWithBackoff(
-					chunk as Array<Record<string, unknown>>,
+					chunk,
 					(req) => {
-						const id = (req as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key
-							?.id;
+						const id = (req as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key?.id;
 						return id ? keyToIndex.get(id) : undefined;
 					},
 				);
 				for (const idx of failed) {
-					results[idx] = false;
+					failedIndices.add(idx);
+				}
+			}
+
+			for (let i = 0; i < deleteIndices.length; i++) {
+				if (!failedIndices.has(i)) {
+					results[deleteIndices[i]] = true;
 				}
 			}
 
