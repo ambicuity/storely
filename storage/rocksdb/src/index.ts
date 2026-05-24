@@ -7,7 +7,8 @@ import type {
 	StorelyEntry,
 	StorelyStorageAdapter,
 	StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
+import { ClearExpiredTimer } from "@ambicuity/storely";
 // @ts-expect-error - @nxtedition/rocksdb ships no type declarations
 import { RocksLevel } from "@nxtedition/rocksdb";
 import { Hookified } from "hookified";
@@ -27,12 +28,27 @@ export { RocksDBErrorMessages } from "./types.js";
  * @example
  * ```ts
  * import StorelyRocksDB from '@ambicuity/rocksdb';
- * import Storely from '@ambicuity/ambicore';
+ * import Storely from '@ambicuity/storely';
  *
  * const store = new StorelyRocksDB('rocksdb:///tmp/mydb');
  * const storely = new Storely({ store });
  * ```
  */
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	/** The namespace used to prefix keys for multi-tenant separation. */
 	private _namespace?: string;
@@ -62,10 +78,13 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	private _compression: StorelyRocksDBOptions["compression"] = "snappy";
 
 	/**
-	 * The number of entries to fetch per iteration batch.
-	 * @default 100
+	 * Hard cap on the number of entries yielded by `iterator()`. Default `0`
+	 * means unbounded: iteration runs until the underlying range is
+	 * exhausted. Set a positive integer to enforce a cap (useful for
+	 * paginated UIs where you only need the first N entries).
+	 * @default 0
 	 */
-	private _iterationLimit = 100;
+	private _iterationLimit = 0;
 
 	/**
 	 * The interval in milliseconds between automatic expired-entry cleanup runs.
@@ -74,8 +93,8 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 */
 	private _clearExpiredInterval = 0;
 
-	/** The timer reference for the automatic expired-entry cleanup interval. */
-	private _clearExpiredTimer?: ReturnType<typeof setInterval>;
+	/** The timer for automatic expired-entry cleanup. */
+	private _clearExpiredTimer: ClearExpiredTimer;
 
 	/** The RocksDB log verbosity level. */
 	private _infoLogLevel: StorelyRocksDBOptions["infoLogLevel"] = "warn";
@@ -112,6 +131,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 */
 	constructor(storelyOptions?: StorelyRocksDBOptions | string) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/rocksdb");
 
 		if (typeof storelyOptions === "string") {
 			this._uri = storelyOptions;
@@ -146,7 +166,11 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 			});
 		this.ready.catch(() => {});
 
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer = new ClearExpiredTimer({
+			interval: this._clearExpiredInterval,
+			onTick: () => this.clearExpired(),
+			onError: (error) => this.emit("error", error),
+		});
 	}
 
 	/**
@@ -215,7 +239,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 
 	/**
 	 * Get the number of entries to fetch per iteration batch.
-	 * @default 100
+	 * @default 0
 	 */
 	public get iterationLimit(): number {
 		return this._iterationLimit;
@@ -247,7 +271,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 */
 	public set clearExpiredInterval(value: number) {
 		this._clearExpiredInterval = value;
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer.interval = value;
 	}
 
 	/**
@@ -738,7 +762,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 	 * directory if the database was opened with `:memory:`.
 	 */
 	async disconnect(): Promise<void> {
-		this.stopClearExpiredTimer();
+		this._clearExpiredTimer.stop();
 		try {
 			await this._dbInstance.close();
 		} catch (error: any) {
@@ -751,8 +775,10 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 		if (this._tempDir) {
 			try {
 				rmSync(this._tempDir, { recursive: true, force: true });
-			} catch {
-				// Ignore cleanup errors for temp directories
+			} catch (err) {
+				// Emit so observers can detect leaked temp dirs; do not throw —
+				// disconnect must be best-effort.
+				this.emit("error", err);
 			}
 			this._tempDir = undefined;
 		}
@@ -884,37 +910,6 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 		}
 
 		throw new Error(RocksDBErrorMessages.InvalidURI);
-	}
-
-	/**
-	 * Starts (or restarts) the automatic expired-entry cleanup interval.
-	 *
-	 * If the interval is `0` or negative, any existing timer is stopped.
-	 * The timer is unreffed so it does not prevent the Node.js process from exiting.
-	 */
-	private startClearExpiredTimer(): void {
-		this.stopClearExpiredTimer();
-		if (this._clearExpiredInterval > 0) {
-			this._clearExpiredTimer = setInterval(async () => {
-				try {
-					await this.clearExpired();
-				} catch (error: any) {
-					this.emit("error", error);
-				}
-			}, this._clearExpiredInterval);
-			this._clearExpiredTimer.unref();
-		}
-	}
-
-	/**
-	 * Stops the automatic expired-entry cleanup interval if running
-	 * and clears the timer reference.
-	 */
-	private stopClearExpiredTimer(): void {
-		if (this._clearExpiredTimer) {
-			clearInterval(this._clearExpiredTimer);
-			this._clearExpiredTimer = undefined;
-		}
 	}
 
 	/**

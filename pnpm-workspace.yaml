@@ -7,5 +7,3 @@ packages:
   - 'observability/*'
   - 'website'
 minimumReleaseAge: 2880
-minimumReleaseAgeExclude:
-  - memcache

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import { encryptionTestSuite } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
 import { describe, expect, it } from "vitest";
-import StorelyEncryptNode from "../src/index.js";
+import StorelyEncryptNode, { reEncrypt } from "../src/index.js";
 
 const secret = faker.string.alphanumeric(32);
 
@@ -129,6 +129,23 @@ describe("StorelyEncryptNode", () => {
 			expect(/^[\da-f]+$/i.test(encrypted)).toBe(true);
 			const decrypted = encryption.decrypt(encrypted);
 			expect(decrypted).toBe(data);
+		});
+	});
+
+	describe("reEncrypt key rotation", () => {
+		it("rotates ciphertext from one key to another", () => {
+			const oldKey = Buffer.alloc(32, 1);
+			const newKey = Buffer.alloc(32, 2);
+			const oldA = new StorelyEncryptNode({ key: oldKey, algorithm: "aes-256-gcm" });
+			const newA = new StorelyEncryptNode({ key: newKey, algorithm: "aes-256-gcm" });
+
+			const plaintext = "rotation test";
+			const oldCipher = oldA.encrypt(plaintext);
+			const rotated = reEncrypt(oldA, newA, oldCipher);
+
+			expect(newA.decrypt(rotated)).toBe(plaintext);
+			expect(oldA.decrypt(oldCipher)).toBe(plaintext);
+			expect(() => oldA.decrypt(rotated)).toThrow();
 		});
 	});
 

@@ -1,4 +1,4 @@
-import type { StorelyMemoryAdapter } from "@ambicuity/ambicore";
+import type { StorelyMemoryAdapter } from "@ambicuity/storely";
 import { faker } from "@faker-js/faker";
 import { describe, expect, it } from "vitest";
 import { BigMap, createStorely, defaultHashFunction } from "../src/index.js";

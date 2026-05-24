@@ -1,4 +1,4 @@
-import Storely, { type StorelyEncryptionAdapter } from "@ambicuity/ambicore";
+import Storely, { type StorelyEncryptionAdapter } from "@ambicuity/storely";
 import { faker } from "@faker-js/faker";
 import type { TestFunction } from "./types.js";
 

@@ -36,7 +36,8 @@
 		"value",
 		"store",
 		"cache",
-		"ttl"
+		"ttl",
+		"experimental"
 	],
 	"author": "Ritesh Rana <contact@riteshrana.engineer>",
 	"license": "MIT",
@@ -48,7 +49,7 @@
 		"@ambicuity/test-suite": "workspace:^"
 	},
 	"peerDependencies": {
-		"@ambicuity/ambicore": "workspace:^"
+		"@ambicuity/storely": "workspace:^"
 	},
 	"tsd": {
 		"directory": "test"
@@ -56,5 +57,14 @@
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"private": true,
+	"engines": {
+		"node": ">= 20"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jaredwray/storely.git",
+		"directory": "storage/etcd"
+	}
 }

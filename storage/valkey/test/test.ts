@@ -1,9 +1,9 @@
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import { storageTestSuite, storelyIteratorTests, storelyTestSuite } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
 import Redis, { type Cluster } from "iovalkey";
-import { it } from "vitest";
-import StorelyValkey, { createStorely } from "../src/index.js";
+import { describe, expect, it } from "vitest";
+import StorelyValkey, { createStorely, StorelyClusterIteratorError } from "../src/index.js";
 
 const REDIS_HOST = "localhost:6370";
 const redisURI = `redis://${REDIS_HOST}`;
@@ -636,4 +636,50 @@ it("has() returns false after delete", async (t) => {
 	await store.delete(key);
 	t.expect(await store.has(key)).toBe(false);
 	await store.disconnect();
+});
+
+describe("Valkey cluster-mode iterator/clear guards", () => {
+	it("iterator() throws StorelyClusterIteratorError in cluster mode by default", async () => {
+		const adapter = new StorelyValkey({ uri: "redis://localhost:6379" });
+
+		// Fake cluster mode for the test. iovalkey's real .isCluster is
+		// set during construction; for the unit test we patch the client.
+		// biome-ignore lint/suspicious/noExplicitAny: test patching
+		(adapter as any)._client.isCluster = true;
+
+		let caughtType: unknown;
+		try {
+			for await (const _ of adapter.iterator()) {
+				/* unreachable */
+			}
+		} catch (err) {
+			caughtType = err;
+		}
+		expect(caughtType).toBeInstanceOf(StorelyClusterIteratorError);
+
+		await adapter.disconnect();
+	});
+
+	it("iterator() proceeds (does not throw) when allowPartialClusterScan: true", async () => {
+		const adapter = new StorelyValkey({
+			uri: "redis://localhost:6379",
+			allowPartialClusterScan: true,
+		});
+
+		// biome-ignore lint/suspicious/noExplicitAny: test patching
+		(adapter as any)._client.isCluster = true;
+
+		// Should not throw, even if it returns 0 items (mock cluster has no data).
+		let threw: unknown;
+		try {
+			for await (const _ of adapter.iterator()) {
+				break;
+			}
+		} catch (err) {
+			threw = err;
+		}
+		expect(threw).toBeUndefined();
+
+		await adapter.disconnect();
+	});
 });

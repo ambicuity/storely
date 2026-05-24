@@ -2,33 +2,100 @@ import type {
 	StorelyEntry,
 	StorelyStorageAdapter,
 	StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
-import { Storely } from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
+import { Storely } from "@ambicuity/storely";
 import { Hookified } from "hookified";
-import { Memcache, type MemcacheOptions } from "memcache";
+import { Client as MemjsClient } from "memjs";
+
+/**
+ * SASL credentials for memjs connections. memjs forwards `username`/`password`
+ * to each server's authentication phase. We keep this shape stable across the
+ * driver swap (the previous adapter accepted `{ sasl: { username, password } }`)
+ * by accepting it here and unpacking into the per-server config.
+ */
+export type StorelyMemcacheSaslOptions = {
+	username: string;
+	password: string;
+};
 
 /**
  * Configuration options for the StorelyMemcache adapter.
- * Extends the Memcache client options with additional Storely-specific properties.
+ *
+ * The previous (`memcache@1.x`) driver exposed a sprawling option surface
+ * (KetamaHash node objects, retry backoff function, ElastiCache auto-discovery
+ * polling, etc.) of which only a handful were ever wired through to Storely
+ * users. The migration to [`memjs`](https://www.npmjs.com/package/memjs)
+ * keeps the most commonly used options in place and degrades the rest:
+ *
+ * - `nodes` — accepted as the same `(string | MemcacheNode)[]` shape; node
+ *   objects are coerced to `host:port` strings when forwarded to memjs.
+ * - `timeout` (ms) — converted to seconds for memjs's per-request timeout.
+ * - `keepAlive`, `retries`, `retryDelay` — forwarded with shape conversions.
+ * - `sasl` — forwarded as `username`/`password` in the memjs connection
+ *   string; memjs handles SASL PLAIN auth on connect.
+ * - `autoDiscover` — no longer supported (memjs does not implement
+ *   ElastiCache config-endpoint polling). The option is accepted for source
+ *   compatibility but ignored at runtime. Use a static node list instead.
  */
+export type MemcacheNode = string | { host: string; port?: number };
+
+/**
+ * AutoDiscovery options. Retained for source compatibility with the previous
+ * adapter; memjs does not implement ElastiCache Auto Discovery, so these
+ * fields are accepted but ignored at runtime.
+ */
+export type AutoDiscoverOptions = {
+	enabled?: boolean;
+	pollingInterval?: number;
+	configEndpoint?: string;
+	useLegacyCommand?: boolean;
+};
+
 export type StorelyMemcacheOptions = {
 	/** Optional namespace for key prefixing */
 	namespace?: string;
+	/** One or more memcached endpoints (e.g. `"localhost:11211"`). */
+	nodes?: MemcacheNode[];
+	/** Per-operation timeout in milliseconds. Default 5000. */
+	timeout?: number;
+	/** Keep the underlying TCP socket alive. Default true. */
+	keepAlive?: boolean;
+	/** Number of memjs-level retries per command. */
+	retries?: number;
+	/** Delay (ms) between retries. memjs accepts seconds; this is converted. */
+	retryDelay?: number;
+	/** SASL PLAIN credentials. */
+	sasl?: StorelyMemcacheSaslOptions;
 	/**
-	 * Per-operation timeout in milliseconds. Each `get`/`set`/`delete`
-	 * (and the per-entry calls inside `getMany`/`setMany`/`deleteMany`)
-	 * is raced against this timeout via `Promise.race`. If the underlying
-	 * `memcache` client doesn't return within the deadline, the operation
-	 * rejects rather than hanging forever waiting on the OS TCP timeout.
+	 * Accepted for source compatibility with the previous adapter; ignored at
+	 * runtime. memjs does not implement ElastiCache Auto Discovery.
+	 */
+	autoDiscover?: AutoDiscoverOptions;
+	/**
+	 * Per-operation timeout in milliseconds for the Storely-side wrapper.
+	 * Each `get`/`set`/`delete` (and the per-entry calls inside the bulk
+	 * helpers) is raced against this deadline via `Promise.race`. memjs's
+	 * own per-request `timeout` covers the connect/IO path, but this
+	 * wrapper remains the public-facing batch-op deadline guarantee from
+	 * Cluster 3 of the production-readiness work.
 	 *
 	 * Default: 5000 ms.
 	 */
 	commandTimeout?: number;
-} & MemcacheOptions;
+};
+
+const coerceNode = (node: MemcacheNode): string => {
+	if (typeof node === "string") return node;
+	return `${node.host}:${node.port ?? 11211}`;
+};
 
 /**
  * Memcache storage adapter for Storely.
- * Uses the `memcache` package to connect to a Memcached server.
+ *
+ * Backed by [`memjs`](https://www.npmjs.com/package/memjs), an actively
+ * maintained Node.js memcached client. The previous `memcache@1.x` driver
+ * was last published in 2013 and unmaintained; it was replaced in
+ * Cluster 12 of the 2026-05-21 production-readiness work.
  *
  * @example
  * ```typescript
@@ -36,12 +103,27 @@ export type StorelyMemcacheOptions = {
  * const storely = new Storely({ store });
  * ```
  */
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 export class StorelyMemcache extends Hookified implements StorelyStorageAdapter {
 	/** Optional namespace used to prefix all keys */
 	public namespace?: string;
-	/** The underlying Memcache client instance */
-	public client: Memcache;
-	private readonly _nodes: (string | import("memcache").MemcacheNode)[];
+	/** The underlying memjs client instance */
+	public client: MemjsClient;
+	private readonly _nodes: MemcacheNode[];
 	private readonly _timeout?: number;
 	private readonly _keepAlive?: boolean;
 	private readonly _retries?: number;
@@ -55,6 +137,7 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 	 */
 	constructor(uri?: string | StorelyMemcacheOptions, options?: StorelyMemcacheOptions) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/memcache");
 
 		const allOptions: StorelyMemcacheOptions = {
 			...(typeof uri === "object" ? uri : {}),
@@ -73,19 +156,38 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 		this._commandTimeout = allOptions.commandTimeout ?? 5000;
 		this.namespace = allOptions.namespace;
 
-		const {
-			namespace: _namespace,
-			commandTimeout: _commandTimeout,
-			...memcacheOptions
-		} = allOptions;
-		this.client = new Memcache(memcacheOptions);
+		// memjs accepts a single comma-separated server string. SASL credentials
+		// can be embedded per-server as `user:pass@host:port`.
+		const sasl = allOptions.sasl;
+		const serverString = this._nodes
+			.map(coerceNode)
+			.map((hostPort) => (sasl ? `${sasl.username}:${sasl.password}@${hostPort}` : hostPort))
+			.join(",");
+
+		// memjs `timeout` is in seconds and applies per-request. We convert the
+		// Storely-wide millisecond convention. Use a sensible floor of 1s so
+		// callers supplying e.g. 500ms still get a >0 timeout in memjs's units.
+		const memjsTimeoutSec =
+			typeof allOptions.timeout === "number"
+				? Math.max(1, Math.ceil(allOptions.timeout / 1000))
+				: undefined;
+
+		this.client = MemjsClient.create(serverString, {
+			...(memjsTimeoutSec !== undefined ? { timeout: memjsTimeoutSec } : {}),
+			...(typeof allOptions.keepAlive === "boolean" ? { keepAlive: allOptions.keepAlive } : {}),
+			...(typeof allOptions.retries === "number" ? { retries: allOptions.retries } : {}),
+			...(typeof allOptions.retryDelay === "number"
+				? { retry_delay: Math.max(0, allOptions.retryDelay / 1000) }
+				: {}),
+			failover: false,
+		});
 	}
 
 	/**
-	 * Race a memcache call against `_commandTimeout`. The underlying
-	 * `memcache` package has no per-op timeout; without this guard a
-	 * batch operation against an unreachable server would block on the
-	 * OS TCP timeout (potentially minutes per key).
+	 * Race a memjs call against `_commandTimeout`. memjs has a per-request
+	 * timeout of its own, but we keep the Storely-side wrapper from Cluster 3
+	 * because the public contract documents this batch-op timeout knob and
+	 * tests rely on it firing for batch operations.
 	 */
 	private withTimeout<T>(op: Promise<T>, label: string): Promise<T> {
 		return Promise.race([
@@ -102,7 +204,7 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 	/**
 	 * Gets the configured nodes.
 	 */
-	public get nodes(): (string | import("memcache").MemcacheNode)[] {
+	public get nodes(): MemcacheNode[] {
 		return this._nodes;
 	}
 
@@ -169,13 +271,26 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 	}
 
 	/**
+	 * Decodes a memjs `get` result into the string payload our wrap/unwrap
+	 * pipeline expects. memjs returns `{ value: Buffer | null, flags }`;
+	 * we coerce the Buffer to UTF-8 because our `wrapValue` only ever
+	 * writes UTF-8 JSON.
+	 */
+	private decodeRaw(result: { value: Buffer | null }): string | undefined {
+		const v = result.value;
+		if (v === null || v === undefined) return undefined;
+		return v.toString("utf8");
+	}
+
+	/**
 	 * Retrieves a value from the memcache server.
 	 * @param key - The key to retrieve
 	 * @returns The stored data, or undefined if the key does not exist or is expired
 	 */
 	async get<Value>(key: string): Promise<StorelyStorageGetResult<Value>> {
 		try {
-			const raw = await this.withTimeout(this.client.get(this.formatKey(key)), "get");
+			const result = await this.withTimeout(this.client.get(this.formatKey(key)), "get");
+			const raw = this.decodeRaw(result);
 			if (raw === undefined) {
 				return undefined;
 			}
@@ -224,10 +339,10 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
 	async set(key: string, value: any, ttl?: number): Promise<boolean> {
-		const exptime = ttl !== undefined ? Math.ceil(ttl / 1000) : 0;
+		const expiresSec = typeof ttl === "number" && ttl > 0 ? Math.ceil(ttl / 1000) : 0;
 		try {
 			await this.withTimeout(
-				this.client.set(this.formatKey(key), this.wrapValue(value, ttl), exptime),
+				this.client.set(this.formatKey(key), this.wrapValue(value, ttl), { expires: expiresSec }),
 				"set",
 			);
 			return true;
@@ -281,7 +396,8 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 	 */
 	async has(key: string): Promise<boolean> {
 		try {
-			const raw = await this.withTimeout(this.client.get(this.formatKey(key)), "has");
+			const result = await this.withTimeout(this.client.get(this.formatKey(key)), "has");
+			const raw = this.decodeRaw(result);
 			if (raw === undefined) {
 				return false;
 			}
@@ -342,9 +458,20 @@ export class StorelyMemcache extends Hookified implements StorelyStorageAdapter 
 
 	/**
 	 * Gracefully disconnects from the memcache server.
+	 *
+	 * memjs's `quit()` is synchronous (it writes a QUIT frame and tears
+	 * down sockets without awaiting acknowledgement). We keep the async
+	 * signature for parity with the prior adapter and the other Storely
+	 * adapters.
 	 */
 	async disconnect(): Promise<void> {
-		await this.client.disconnect();
+		try {
+			this.client.quit();
+		} catch (error) {
+			/* v8 ignore start -- @preserve */
+			this.emit("error", error);
+			/* v8 ignore stop -- @preserve */
+		}
 	}
 
 	/**

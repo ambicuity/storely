@@ -1,8 +1,8 @@
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import { encryptionTestSuite } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
 import { describe, expect, it } from "vitest";
-import StorelyEncryptWeb from "../src/index.js";
+import StorelyEncryptWeb, { reEncrypt } from "../src/index.js";
 
 const secret = faker.string.alphanumeric(32);
 
@@ -118,6 +118,22 @@ describe("StorelyEncryptWeb", () => {
 			};
 			// biome-ignore lint/suspicious/noExplicitAny: testing runtime validation with invalid input
 			expect(() => new StorelyEncryptWeb(options as any)).toThrow("Unsupported cipher algorithm");
+		});
+	});
+
+	describe("reEncrypt key rotation", () => {
+		it("rotates ciphertext from one key to another", async () => {
+			const oldKey = new Uint8Array(32).fill(1);
+			const newKey = new Uint8Array(32).fill(2);
+			const oldA = new StorelyEncryptWeb({ key: oldKey, algorithm: "aes-256-gcm" });
+			const newA = new StorelyEncryptWeb({ key: newKey, algorithm: "aes-256-gcm" });
+
+			const plaintext = "rotation test";
+			const oldCipher = await oldA.encrypt(plaintext);
+			const rotated = await reEncrypt(oldA, newA, oldCipher);
+
+			expect(await newA.decrypt(rotated)).toBe(plaintext);
+			await expect(oldA.decrypt(rotated)).rejects.toBeDefined();
 		});
 	});
 

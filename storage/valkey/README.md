@@ -10,6 +10,8 @@ Valkey is the open source replacement to Redis which decided to do a [dual licen
 
 We are using the [iovalkey](https://www.npmjs.com/package/iovalkey) which is a Node.js client for Valkey based on the `ioredis` client.
 
+> **Driver note:** this adapter depends on `iovalkey` at `^0.3.x`. `iovalkey` is pre-1.0; its public API may change before its 1.0 release. If your application requires strict API stability, pin a specific minor version via your `package.json` overrides until `iovalkey` reaches 1.0.
+
 ## Table of Contents
 
 - [Install](#install)
@@ -58,7 +60,7 @@ console.log(await storely.get('foo')); // 'bar'
 If you want to specify the `StorelyValkey` class directly, you can do so:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyValkey from '@ambicuity/valkey';
 
 const storely = new Storely(new StorelyValkey('redis://user:pass@localhost:6379', { disable_resubscribing: true }));
@@ -67,7 +69,7 @@ const storely = new Storely(new StorelyValkey('redis://user:pass@localhost:6379'
 Or you can manually create a storage adapter instance and pass it to Storely:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyValkey from '@ambicuity/valkey';
 
 const StorelyValkey = new StorelyValkey('redis://user:pass@localhost:6379');
@@ -77,7 +79,7 @@ const storely = new Storely({ store: StorelyValkey });
 Or reuse a previous Redis instance:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import Redis from 'iovalkey';
 import StorelyValkey from '@ambicuity/valkey';
 
@@ -89,7 +91,7 @@ const storely = new Storely({ store: StorelyValkey });
 Or reuse a previous Redis cluster:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import Redis from 'iovalkey';
 import StorelyValkey from '@ambicuity/valkey';
 

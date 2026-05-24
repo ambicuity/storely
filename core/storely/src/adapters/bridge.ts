@@ -394,7 +394,7 @@ export class StorelyBridgeAdapter extends Hookified implements StorelyStorageAda
 		const keysToDelete: string[] = [];
 		/* v8 ignore next -- @preserve */
 		for await (const entry of this._store.iterator?.(this._namespace) ?? []) {
-			const key = Array.isArray(entry) ? entry[0] : entry;
+			const key = entry[0];
 			if (typeof key === "string" && key.startsWith(prefix)) {
 				keysToDelete.push(key);
 			}

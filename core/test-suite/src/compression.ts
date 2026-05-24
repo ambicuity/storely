@@ -1,4 +1,4 @@
-import Storely, { type StorelyCompressionAdapter } from "@ambicuity/ambicore";
+import Storely, { type StorelyCompressionAdapter } from "@ambicuity/storely";
 import { faker } from "@faker-js/faker";
 import type { TestFunction } from "./types.js";
 

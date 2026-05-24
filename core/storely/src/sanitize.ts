@@ -1,3 +1,5 @@
+import { evictOldestEntry } from "./utils.js";
+
 /**
  * Which dangerous-pattern categories to detect and strip.
  * Each defaults to `true` when the parent scope is enabled.
@@ -168,7 +170,12 @@ export class StorelySanitize implements StorelySanitizeAdapter {
 	}
 
 	/**
-	 * Update the sanitization configuration. Recompiles patterns and clears the cache.
+	 * Update the sanitization configuration. Recompiles patterns and clears the
+	 * sanitize cache. **Note:** in-flight keys that were already sanitized using
+	 * the old patterns remain in the underlying store under their old sanitized
+	 * form; new writes use the new patterns. If migrating to stricter rules, you
+	 * may want to call `storely.clear()` first or implement a re-sanitize loop
+	 * via `storely.iterator()`.
 	 */
 	public updateOptions(options: StorelySanitizeOptions): void {
 		this._keys = this.resolvePatterns(options.keys);
@@ -200,10 +207,7 @@ export class StorelySanitize implements StorelySanitizeAdapter {
 
 		this._cacheKeys.set(key, result);
 		if (this._cacheKeys.size > this._cacheMax) {
-			const first = this._cacheKeys.keys().next().value;
-			if (first !== undefined) {
-				this._cacheKeys.delete(first);
-			}
+			evictOldestEntry(this._cacheKeys);
 		}
 
 		return result;
@@ -239,10 +243,7 @@ export class StorelySanitize implements StorelySanitizeAdapter {
 
 		this._cacheNamespaces.set(ns, result);
 		if (this._cacheNamespaces.size > this._cacheMax) {
-			const first = this._cacheNamespaces.keys().next().value;
-			if (first !== undefined) {
-				this._cacheNamespaces.delete(first);
-			}
+			evictOldestEntry(this._cacheNamespaces);
 		}
 
 		return result;

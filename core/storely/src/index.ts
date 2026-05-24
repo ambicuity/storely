@@ -31,9 +31,22 @@ export type {
 	StorelySanitizePatterns,
 } from "./sanitize.js";
 export { StorelySanitize } from "./sanitize.js";
+export type { ClearExpiredTimerConfig } from "./sql-utils.js";
+export {
+	ClearExpiredTimer,
+	escapeIdentifier,
+	getExpiresFromValue,
+	toTableString,
+} from "./sql-utils.js";
 export type { StorelyStatsOptions, StorelyTelemetryEvent } from "./stats.js";
 export { StorelyStats } from "./stats.js";
 export { Storely, Storely as default } from "./storely.js";
+export type {
+	StorelyTransactionAdapter,
+	StorelyTransactionContext,
+	StorelyTransactionOptions,
+} from "./transaction.js";
+export { isTransactionAdapter } from "./transaction.js";
 export type {
 	StorelyCompression,
 	StorelyCompressionAdapter,

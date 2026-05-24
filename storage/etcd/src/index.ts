@@ -1,4 +1,4 @@
-import { Storely, type StorelyEntry, type StorelyStorageGetResult } from "@ambicuity/ambicore";
+import { Storely, type StorelyEntry, type StorelyStorageGetResult } from "@ambicuity/storely";
 import { Etcd3, type Lease } from "etcd3";
 import { Hookified } from "hookified";
 import type { ClearOutput, DeleteOutput, GetOutput, HasOutput } from "./types.js";
@@ -29,6 +29,21 @@ export type StorelyEtcdOptions = {
  * const storely = new Storely({ store });
  * ```
  */
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 // biome-ignore lint/suspicious/noExplicitAny: any is allowed
 export class StorelyEtcd<GenericValue = any> extends Hookified {
 	private _client!: Etcd3;
@@ -38,6 +53,14 @@ export class StorelyEtcd<GenericValue = any> extends Hookified {
 	private _busyTimeout?: number;
 	private _namespace?: string;
 	private _keyPrefixSeparator = ":";
+
+	/**
+	 * Hard cap on the number of distinct TTL buckets the adapter will keep
+	 * a lease for. Once exceeded, the least-recently-used bucket is evicted
+	 * (and its lease revoked asynchronously). This bounds the etcd-side
+	 * lease-table footprint regardless of TTL diversity in the workload.
+	 */
+	private static readonly MAX_LEASE_BUCKETS = 64;
 
 	/**
 	 * Cache of recently-created per-call leases, keyed by TTL bucket
@@ -59,6 +82,7 @@ export class StorelyEtcd<GenericValue = any> extends Hookified {
 	 */
 	constructor(url?: StorelyEtcdOptions | string, options?: StorelyEtcdOptions) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/etcd");
 
 		url ??= {};
 
@@ -366,13 +390,32 @@ export class StorelyEtcd<GenericValue = any> extends Hookified {
 		const bucket = Math.ceil(ttlSeconds);
 		const cached = this._leaseBuckets.get(bucket);
 		const now = Date.now();
-		// A lease created at `createdAt` lives until `createdAt + bucket*1000`.
-		// Reuse only if the lease still has at least the full requested TTL
-		// remaining; otherwise create a fresh one. This bounds the worst-case
-		// effective-TTL drift to roughly one bucket-period.
-		if (cached && now - cached.createdAt < (bucket * 1000) / 2) {
+
+		// Reuse only if a small fraction (5%) of the lease lifetime has
+		// elapsed. The previous threshold (50%) meant a key set near the
+		// cached lease's expiry inherited only ~50% of its requested TTL.
+		// 5% bounds worst-case premature-expiry drift to ~5%.
+		if (cached && now - cached.createdAt < (bucket * 1000) / 20) {
+			// Move to the end of insertion order so LRU eviction (which
+			// uses Map.keys().next().value, returning the oldest) works.
+			this._leaseBuckets.delete(bucket);
+			this._leaseBuckets.set(bucket, cached);
 			return cached.lease;
 		}
+
+		// Evict the oldest bucket if adding would exceed the cap.
+		if (this._leaseBuckets.size >= StorelyEtcd.MAX_LEASE_BUCKETS) {
+			const oldestKey = this._leaseBuckets.keys().next().value as number | undefined;
+			if (oldestKey !== undefined) {
+				const evicted = this._leaseBuckets.get(oldestKey);
+				this._leaseBuckets.delete(oldestKey);
+				// Revoke async; do not block the set() path.
+				if (evicted) {
+					evicted.lease.revoke().catch((err) => this.emit("error", err));
+				}
+			}
+		}
+
 		const lease = this._client.lease(bucket, { autoKeepAlive: false });
 		this._leaseBuckets.set(bucket, { lease, createdAt: now });
 		return lease;

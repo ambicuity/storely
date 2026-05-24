@@ -8,7 +8,7 @@ import {
 	pbkdf2Sync,
 	randomBytes,
 } from "node:crypto";
-import type { StorelyEncryptionAdapter } from "@ambicuity/ambicore";
+import type { StorelyEncryptionAdapter } from "@ambicuity/storely";
 
 /**
  * Set of cipher modes recognized as AEAD via Node's `getCipherInfo().mode`.
@@ -92,6 +92,28 @@ export function deriveKey(
 }
 
 /**
+ * Re-encrypt a single ciphertext under a new key/algorithm by routing
+ * it through the old adapter's decrypt and the new adapter's encrypt.
+ *
+ * Use this helper to rotate keys without changing wire format. Iterate
+ * your store, call `reEncrypt(oldAdapter, newAdapter, ciphertext)`, write
+ * the result back.
+ *
+ * @example
+ * const oldAdapter = new StorelyEncryptNode({ key: oldKey, algorithm: "aes-256-gcm" });
+ * const newAdapter = new StorelyEncryptNode({ key: newKey, algorithm: "aes-256-gcm" });
+ * const rotated = reEncrypt(oldAdapter, newAdapter, ciphertext);
+ */
+export function reEncrypt(
+	oldAdapter: StorelyEncryptNode,
+	newAdapter: StorelyEncryptNode,
+	ciphertext: string,
+): string {
+	const plaintext = oldAdapter.decrypt(ciphertext);
+	return newAdapter.encrypt(plaintext);
+}
+
+/**
  * Node.js `crypto`-based encryption adapter for Storely.
  *
  * Encrypts and decrypts string values using any cipher supported by the
@@ -117,7 +139,7 @@ export function deriveKey(
  *
  * @example
  * ```ts
- * import Storely from "@ambicuity/ambicore";
+ * import Storely from "@ambicuity/storely";
  * import StorelyEncryptNode, { deriveKey } from "@ambicuity/encrypt-node";
  *
  * // Direct key (32 random bytes from a key management system):

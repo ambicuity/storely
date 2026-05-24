@@ -1,8 +1,9 @@
 import Storely, {
+	getExpiresFromValue,
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
 import { Hookified } from "hookified";
 import mysql, { type ConnectionOptions, type Pool } from "mysql2";
 import { createPool, endPool } from "./pool.js";
@@ -11,11 +12,9 @@ import type { StorelyMysqlOptions } from "./types.js";
 /**
  * Escapes a MySQL identifier (table/column name) to prevent SQL injection.
  * Handles database-qualified names like "mydb.table" by escaping each segment.
- * Uses backtick escaping as per MySQL standards.
+ * Uses backtick escaping as per MySQL standards (not double-quote like PostgreSQL/SQLite).
  */
 function escapeIdentifier(identifier: string): string {
-	// Split on '.' to handle database-qualified names (e.g., "mydb.cache")
-	// Escape each segment individually, then join with '.'
 	return identifier
 		.split(".")
 		.map((segment) => `\`${segment.replace(/`/g, "``")}\``)
@@ -66,7 +65,7 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 	 * A value of undefined or 0 disables the automatic cleanup.
 	 * @default undefined
 	 */
-	private _intervalExpiration?: number;
+	private _intervalExpirationSeconds?: number;
 
 	/**
 	 * The number of rows to fetch per iteration batch.
@@ -160,15 +159,29 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 	 * A value of undefined or 0 disables the automatic cleanup.
 	 * @default undefined
 	 */
-	public get intervalExpiration(): number | undefined {
-		return this._intervalExpiration;
+	public get intervalExpirationSeconds(): number | undefined {
+		return this._intervalExpirationSeconds;
 	}
 
 	/**
 	 * Set the interval in seconds for MySQL event scheduler cleanup of expired entries.
 	 */
+	public set intervalExpirationSeconds(value: number | undefined) {
+		this._intervalExpirationSeconds = value;
+	}
+
+	/**
+	 * @deprecated Use `intervalExpirationSeconds`.
+	 */
+	public get intervalExpiration(): number | undefined {
+		return this._intervalExpirationSeconds;
+	}
+
+	/**
+	 * @deprecated Use `intervalExpirationSeconds`.
+	 */
 	public set intervalExpiration(value: number | undefined) {
-		this._intervalExpiration = value;
+		this._intervalExpirationSeconds = value;
 	}
 
 	/**
@@ -226,8 +239,14 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 				this._namespaceLength = options.namespaceLength;
 			}
 
-			if (options.intervalExpiration !== undefined) {
-				this._intervalExpiration = options.intervalExpiration;
+			if (options.intervalExpirationSeconds !== undefined) {
+				this._intervalExpirationSeconds = options.intervalExpirationSeconds;
+			} else if (options.intervalExpiration !== undefined) {
+				process.emitWarning(
+					"@ambicuity/mysql: 'intervalExpiration' is deprecated. Use 'intervalExpirationSeconds' instead. The old name will be removed in the next minor release.",
+					"DeprecationWarning",
+				);
+				this._intervalExpirationSeconds = options.intervalExpiration;
 			}
 
 			if (options.iterationLimit !== undefined) {
@@ -316,14 +335,14 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 				}
 			}
 
-			if (this._intervalExpiration !== undefined && this._intervalExpiration > 0) {
+			if (this._intervalExpirationSeconds !== undefined && this._intervalExpirationSeconds > 0) {
 				// Namespace the event by table so multiple StorelyMysql
 				// instances pointing at different tables in the same MySQL
 				// server do not collide on a single global event name.
 				const eventName = `\`${`storely_delete_expired_keys_${this._table}`.replace(/`/g, "``")}\``;
 				await query("SET GLOBAL event_scheduler = ON;");
 				await query(`DROP EVENT IF EXISTS ${eventName};`);
-				await query(`CREATE EVENT IF NOT EXISTS ${eventName} ON SCHEDULE EVERY ${this._intervalExpiration} SECOND
+				await query(`CREATE EVENT IF NOT EXISTS ${eventName} ON SCHEDULE EVERY ${this._intervalExpirationSeconds} SECOND
 					DO DELETE FROM ${tableEsc}
 					WHERE expires BETWEEN 1 AND UNIX_TIMESTAMP(NOW(3)) * 1000;`);
 			}
@@ -416,10 +435,11 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 	 * If the key already exists, it will be updated.
 	 * @param key - The key to set
 	 * @param value - The value to store
+	 * @param ttl - Optional time-to-live in milliseconds. Not used directly - expires is extracted from value.
 	 * @returns Promise that resolves when the operation completes
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
-	public async set(key: string, value: any): Promise<boolean> {
+	public async set(key: string, value: any, _ttl?: number): Promise<boolean> {
 		try {
 			const strippedKey = this.removeKeyPrefix(key);
 			const ns = this.getNamespaceValue();
@@ -682,28 +702,11 @@ export class StorelyMysql extends Hookified implements StorelyStorageAdapter {
 
 	/**
 	 * Extracts the expires timestamp from a serialized value.
-	 * @param value - The serialized value (string or object)
-	 * @returns The expires timestamp in milliseconds, or null if not present
+	 * Delegates to the shared {@link getExpiresFromValue} utility.
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: value can be any type
 	private getExpiresFromValue(value: any): number | null {
-		// biome-ignore lint/suspicious/noExplicitAny: parsed data can be any type
-		let data: any;
-		if (typeof value === "string") {
-			try {
-				data = JSON.parse(value);
-			} catch {
-				return null;
-			}
-		} else {
-			data = value;
-		}
-
-		if (data && typeof data === "object" && typeof data.expires === "number") {
-			return data.expires;
-		}
-
-		return null;
+		return getExpiresFromValue(value);
 	}
 
 	/**

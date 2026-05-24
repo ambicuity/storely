@@ -43,7 +43,7 @@
 	"license": "MIT",
 	"dependencies": {},
 	"peerDependencies": {
-		"@ambicuity/ambicore": "workspace:^"
+		"@ambicuity/storely": "workspace:^"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.3.13",
@@ -56,10 +56,16 @@
 		"directory": "test"
 	},
 	"engines": {
-		"node": ">= 18"
+		"node": ">= 20"
 	},
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"private": true,
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jaredwray/storely.git",
+		"directory": "compression/compress-brotli"
+	}
 }

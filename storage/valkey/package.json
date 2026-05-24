@@ -39,7 +39,8 @@
 		"value",
 		"store",
 		"cache",
-		"ttl"
+		"ttl",
+		"experimental"
 	],
 	"author": "Ritesh Rana <contact@riteshrana.engineer>",
 	"license": "MIT",
@@ -53,7 +54,7 @@
 		"@faker-js/faker": "^10.2.0",
 		"@ambicuity/test-suite": "workspace:^",
 		"@vitest/coverage-v8": "^4.0.15",
-		"@ambicuity/ambicore": "workspace:^",
+		"@ambicuity/storely": "workspace:^",
 		"rimraf": "^6.1.2",
 		"timekeeper": "^2.3.1",
 		"tsd": "^0.33.0",
@@ -63,10 +64,16 @@
 		"directory": "test"
 	},
 	"engines": {
-		"node": ">= 18"
+		"node": ">= 20"
 	},
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"private": true,
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jaredwray/storely.git",
+		"directory": "storage/valkey"
+	}
 }

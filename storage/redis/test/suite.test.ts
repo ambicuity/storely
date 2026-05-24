@@ -1,4 +1,4 @@
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import { storageTestSuite, storelyIteratorTests, storelyTestSuite } from "@ambicuity/test-suite";
 import { afterAll, it } from "vitest";
 import StorelyRedis, { type RedisClientType } from "../src/index.js";
@@ -14,4 +14,4 @@ afterAll(async () => {
 
 storelyTestSuite(it, Storely, store);
 storelyIteratorTests(it, Storely, store);
-storageTestSuite(it, store);
+storageTestSuite(it, store, { concurrency: true });

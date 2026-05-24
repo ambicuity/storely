@@ -1,4 +1,4 @@
-import type { StorelyEncryptionAdapter } from "@ambicuity/ambicore";
+import type { StorelyEncryptionAdapter } from "@ambicuity/storely";
 
 /** Length of the GCM authentication tag in bytes. */
 const AUTH_TAG_LENGTH = 16;
@@ -104,6 +104,22 @@ export async function deriveKey(
 	return new Uint8Array(bits);
 }
 
+/**
+ * Re-encrypt a single ciphertext under a new key/algorithm by routing
+ * it through the old adapter's decrypt and the new adapter's encrypt.
+ *
+ * See the encrypt-node `reEncrypt` JSDoc for the use case and migration
+ * pattern.
+ */
+export async function reEncrypt(
+	oldAdapter: StorelyEncryptWeb,
+	newAdapter: StorelyEncryptWeb,
+	ciphertext: string,
+): Promise<string> {
+	const plaintext = await oldAdapter.decrypt(ciphertext);
+	return newAdapter.encrypt(plaintext);
+}
+
 /** Internal configuration derived from a {@link WebAlgorithm} value. */
 type AlgorithmConfig = {
 	/** The Web Crypto API algorithm name. */
@@ -193,7 +209,7 @@ function concat(...arrays: Uint8Array[]): Uint8Array<ArrayBuffer> {
  *
  * @example
  * ```ts
- * import Storely from "@ambicuity/ambicore";
+ * import Storely from "@ambicuity/storely";
  * import StorelyEncryptWeb, { deriveKey } from "@ambicuity/encrypt-web";
  *
  * // Direct key (32 random bytes from a key management system):

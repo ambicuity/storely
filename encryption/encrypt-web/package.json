@@ -51,7 +51,7 @@
 	"license": "MIT",
 	"dependencies": {},
 	"peerDependencies": {
-		"@ambicuity/ambicore": "workspace:^"
+		"@ambicuity/storely": "workspace:^"
 	},
 	"devDependencies": {
 		"@ambicuity/test-suite": "workspace:^",
@@ -62,10 +62,16 @@
 		"vitest": "^4.0.18"
 	},
 	"engines": {
-		"node": ">= 18"
+		"node": ">= 20"
 	},
 	"files": [
 		"dist",
 		"LICENSE"
-	]
+	],
+	"private": true,
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/jaredwray/storely.git",
+		"directory": "encryption/encrypt-web"
+	}
 }

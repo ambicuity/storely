@@ -56,7 +56,7 @@ npm install --save storely @ambicuity/rocksdb
 # Usage
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyRocksDB from '@ambicuity/rocksdb';
 
 const storely = new Storely({ store: new StorelyRocksDB('rocksdb:///tmp/mydb') });
@@ -119,7 +119,7 @@ const storely = createStorelyRocksDBNonBlocking('rocksdb://:memory:');
 | `errorIfExists` | `boolean` | `false` | Throw error if database already exists |
 | `compression` | `'none' \| 'snappy' \| 'zstd' \| 'zlib' \| 'bzip2'` | `'snappy'` | RocksDB compression type |
 | `clearExpiredInterval` | `number` | `0` | Interval in milliseconds to automatically clear expired entries (0 = disabled) |
-| `iterationLimit` | `number` | `100` | Number of entries fetched per batch during iteration |
+| `iterationLimit` | `number` | `0` | Hard cap on entries yielded by `iterator()`. Default `0` (unbounded). Set a positive integer to cap. |
 | `infoLogLevel` | `'debug' \| 'info' \| 'warn' \| 'error' \| 'fatal' \| 'header' \| null` | `'warn'` | RocksDB log verbosity level |
 
 # Properties
@@ -211,10 +211,10 @@ console.log(store.compression); // 'zstd'
 
 ## iterationLimit
 
-Get or set the number of entries to fetch per iteration batch. Must be a positive integer.
+Get or set the hard cap on the number of entries yielded by `iterator()`. Default `0` (unbounded). Set a positive integer to cap.
 
 - Type: `number`
-- Default: `100`
+- Default: `0` (unbounded). Set a positive integer to cap.
 
 ```js
 const store = new StorelyRocksDB({ uri: 'rocksdb://:memory:', iterationLimit: 50 });

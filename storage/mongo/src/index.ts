@@ -3,7 +3,7 @@ import Storely, {
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
 import { Hookified } from "hookified";
 import {
 	GridFSBucket,
@@ -240,8 +240,9 @@ export class StorelyMongo extends Hookified implements StorelyStorageAdapter {
 
 			return new Promise((resolve) => {
 				const resp: Uint8Array[] = [];
-				/* v8 ignore next -- @preserve */
-				stream.on("error", () => {
+				/* v8 ignore next 4 -- @preserve */
+				stream.on("error", (err) => {
+					this.emit("error", err);
 					resolve(undefined);
 				});
 
@@ -356,7 +357,8 @@ export class StorelyMongo extends Hookified implements StorelyStorageAdapter {
 						resolve(true);
 					});
 					/* v8 ignore start -- @preserve */
-					stream.on("error", () => {
+					stream.on("error", (err) => {
+						this.emit("error", err);
 						resolve(false);
 					});
 					/* v8 ignore stop -- @preserve */
@@ -643,8 +645,9 @@ export class StorelyMongo extends Hookified implements StorelyStorageAdapter {
 				const stream = client.bucket!.openDownloadStream(file._id);
 				const data = await new Promise<string | undefined>((resolve) => {
 					const resp: Uint8Array[] = [];
-					/* v8 ignore next -- @preserve */
-					stream.on("error", () => {
+					/* v8 ignore next 4 -- @preserve */
+					stream.on("error", (err) => {
+						this.emit("error", err);
 						resolve(undefined);
 					});
 					stream.on("end", () => {

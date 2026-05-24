@@ -1,0 +1,19 @@
+# Code-ownership rules. PRs touching these paths require review from the
+# listed owner(s) before they can merge. This file exists because commit
+# 7f2068f silently deleted .github/ and docs/ — see
+# docs/audits/2026-05-21-production-readiness-audit-v2.md (finding C0).
+
+# CI/CD infrastructure: any change requires explicit review.
+.github/                @ambicuity
+
+# Documentation: audits, runbooks, operational docs.
+docs/                   @ambicuity
+
+# Changesets configuration: version-bump rules.
+.changeset/             @ambicuity
+
+# Workspace + monorepo root configs.
+pnpm-workspace.yaml     @ambicuity
+package.json            @ambicuity
+biome.json              @ambicuity
+tsconfig*.json          @ambicuity

@@ -2,11 +2,43 @@ import Storely, {
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
 import calculateSlot from "cluster-key-slot";
 import { Hookified } from "hookified";
 import { type Cluster, Redis as IORedis, type Redis as RedisInstance } from "iovalkey";
 import type { StorelyUriOptions, StorelyValkeyOptions } from "./types.js";
+
+/**
+ * Thrown by `iterator()` and `clear()` when the Valkey client is in
+ * cluster mode. Cluster SCAN is single-node; iterating against a
+ * cluster client without `allowPartialClusterScan: true` would
+ * silently return only one shard's keys, which is unsafe by default.
+ */
+export class StorelyClusterIteratorError extends Error {
+	constructor(operation: "iterator" | "clear") {
+		super(
+			`Valkey adapter detected cluster mode; ${operation}() only sees one shard. ` +
+				`Set { allowPartialClusterScan: true } to opt into single-shard semantics, ` +
+				`or use a non-cluster client.`,
+		);
+		this.name = "StorelyClusterIteratorError";
+	}
+}
+
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
 
 /**
  * Valkey storage adapter for Storely. Supports both standalone and cluster modes
@@ -48,6 +80,13 @@ class StorelyValkey extends Hookified implements StorelyStorageAdapter {
 	private _commandTimeout: number | undefined;
 
 	/**
+	 * When `true`, `iterator()` and `clear()` (SCAN path) are allowed to run
+	 * against a cluster client without throwing. Single-shard semantics apply
+	 * in that case. Default is `false`.
+	 */
+	private _allowPartialClusterScan = false;
+
+	/**
 	 * Creates a new StorelyValkey adapter instance.
 	 * @param {StorelyValkeyOptions | StorelyUriOptions} uri - Connection URI string (e.g. `"redis://localhost:6379"`),
 	 * @param {StorelyValkeyOptions} [options] - Additional adapter options such as `useSets`. Merged with
@@ -55,6 +94,7 @@ class StorelyValkey extends Hookified implements StorelyStorageAdapter {
 	 */
 	constructor(uri: StorelyValkeyOptions | StorelyUriOptions, options?: StorelyValkeyOptions) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/valkey");
 
 		if (
 			typeof uri !== "string" &&
@@ -81,6 +121,10 @@ class StorelyValkey extends Hookified implements StorelyStorageAdapter {
 
 		if (options !== undefined && options.commandTimeout !== undefined) {
 			this._commandTimeout = options.commandTimeout;
+		}
+
+		if (options !== undefined && options.allowPartialClusterScan !== undefined) {
+			this._allowPartialClusterScan = Boolean(options.allowPartialClusterScan);
 		}
 
 		this._client.on("error", (error: Error) => this.emit("error", error));
@@ -565,6 +609,9 @@ class StorelyValkey extends Hookified implements StorelyStorageAdapter {
 				}
 			}
 		} else {
+			if (this.isClusterClient() && !this._allowPartialClusterScan) {
+				throw new StorelyClusterIteratorError("clear");
+			}
 			const prefix = this.getKeyPrefix();
 			const pattern = prefix ? `${prefix}*` : "*";
 			// SCAN cursor instead of the blocking `KEYS` command. KEYS is
@@ -604,6 +651,9 @@ class StorelyValkey extends Hookified implements StorelyStorageAdapter {
 	 *   The key has the internal namespace prefix stripped when `useSets` is disabled.
 	 */
 	public async *iterator() {
+		if (this.isClusterClient() && !this._allowPartialClusterScan) {
+			throw new StorelyClusterIteratorError("iterator");
+		}
 		const scan = this._client.scan.bind(this._client);
 		const get = this._client.mget.bind(this._client);
 		const keyPrefix = this.getKeyPrefix();
@@ -709,6 +759,20 @@ class StorelyValkey extends Hookified implements StorelyStorageAdapter {
 	}
 
 	/**
+	 * Returns whether the underlying client is a cluster instance. Used by
+	 * `iterator()` and the SCAN path of `clear()` to decide whether to throw
+	 * `StorelyClusterIteratorError`. Tolerates runtime patching of `_client`
+	 * (tests treat any truthy `.isCluster` as cluster mode).
+	 * @returns {boolean} `true` if the client appears to be in cluster mode.
+	 */
+	private isClusterClient(): boolean {
+		// iovalkey exposes `.isCluster` on cluster instances. Tests may patch
+		// _client at runtime; treat any truthy value as cluster mode.
+		// biome-ignore lint/suspicious/noExplicitAny: runtime client shape
+		return Boolean((this._client as any)?.isCluster);
+	}
+
+	/**
 	 * Groups an array of keys by their Redis hash slot for cluster-safe multi-key operations.
 	 * In cluster mode, keys that map to different hash slots cannot be used in the same
 	 * `MULTI/EXEC` transaction, so they must be grouped and processed separately.
@@ -760,3 +824,4 @@ export function createStorely(
 
 export default StorelyValkey;
 export type { StorelyValkeyOptions } from "./types.js";
+export { StorelyValkey };

@@ -181,12 +181,12 @@ export class StorelyMemoryAdapter extends Hookified implements StorelyStorageAda
 	}
 
 	/**
-	 * Retrieves a value from the store by key.
+	 * Retrieves a value from the store by key synchronously.
 	 * Automatically handles namespace prefixing and TTL expiration.
 	 * @param key - The key to retrieve
 	 * @returns The stored data, or undefined if not found or expired
 	 */
-	public async get<T>(key: string): Promise<StorelyStorageGetResult<T>> {
+	public getSync<T>(key: string): StorelyStorageGetResult<T> {
 		const keyPrefix = this.getKeyPrefix(key, this._namespace);
 		const entry = this._store.get(keyPrefix) as MemoryEntry | undefined;
 		if (entry === undefined || entry === null) {
@@ -202,13 +202,23 @@ export class StorelyMemoryAdapter extends Hookified implements StorelyStorageAda
 	}
 
 	/**
-	 * Stores a value in the store with an optional TTL.
+	 * Retrieves a value from the store by key.
+	 * Automatically handles namespace prefixing and TTL expiration.
+	 * @param key - The key to retrieve
+	 * @returns The stored data, or undefined if not found or expired
+	 */
+	public async get<T>(key: string): Promise<StorelyStorageGetResult<T>> {
+		return this.getSync<T>(key);
+	}
+
+	/**
+	 * Stores a value in the store with an optional TTL synchronously.
 	 * @param key - The key to store the value under
 	 * @param value - The value to store
 	 * @param ttl - Optional time-to-live in milliseconds
 	 * @returns Always returns true indicating success
 	 */
-	public async set(key: string, value: any, ttl?: number): Promise<boolean> {
+	public setSync(key: string, value: any, ttl?: number): boolean {
 		const keyPrefix = this.getKeyPrefix(key, this._namespace);
 		const entry: MemoryEntry = {
 			value,
@@ -216,6 +226,17 @@ export class StorelyMemoryAdapter extends Hookified implements StorelyStorageAda
 		};
 		this._store.set(keyPrefix, entry, ttl);
 		return true;
+	}
+
+	/**
+	 * Stores a value in the store with an optional TTL.
+	 * @param key - The key to store the value under
+	 * @param value - The value to store
+	 * @param ttl - Optional time-to-live in milliseconds
+	 * @returns Always returns true indicating success
+	 */
+	public async set(key: string, value: any, ttl?: number): Promise<boolean> {
+		return this.setSync(key, value, ttl);
 	}
 
 	/**

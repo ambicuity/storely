@@ -1,19 +1,15 @@
 import type { ConnectionOptions } from "node:tls";
-import Storely, { type StorelyEntry, type StorelyStorageAdapter } from "@ambicuity/ambicore";
+import Storely, {
+	ClearExpiredTimer,
+	escapeIdentifier,
+	getExpiresFromValue,
+	type StorelyEntry,
+	type StorelyStorageAdapter,
+} from "@ambicuity/storely";
 import { Hookified } from "hookified";
 import type { DatabaseError, PoolConfig } from "pg";
 import { endPool, pool } from "./pool.js";
 import type { Query, StorelyPostgresOptions } from "./types.js";
-
-/**
- * Escapes a PostgreSQL identifier (table/schema name) to prevent SQL injection.
- * Uses double-quote escaping as per PostgreSQL standards.
- */
-function escapeIdentifier(identifier: string): string {
-	// Replace any double quotes with two double quotes (PostgreSQL escape sequence)
-	// and wrap in double quotes
-	return `"${identifier.replace(/"/g, '""')}"`;
-}
 
 /**
  * PostgreSQL storage adapter for Storely.
@@ -87,9 +83,9 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 	private _clearExpiredInterval = 0;
 
 	/**
-	 * The timer reference for the automatic expired-entry cleanup interval.
+	 * The timer for automatic expired-entry cleanup.
 	 */
-	private _clearExpiredTimer?: ReturnType<typeof setInterval>;
+	private _clearExpiredTimer: ClearExpiredTimer;
 
 	/**
 	 * Additional PoolConfig properties passed through to the pg connection pool.
@@ -145,7 +141,11 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 			return query(sqlString, values);
 		};
 
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer = new ClearExpiredTimer({
+			interval: this._clearExpiredInterval,
+			onTick: () => this.clearExpired(),
+			onError: (error) => this.emit("error", error),
+		});
 	}
 
 	/**
@@ -162,6 +162,14 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 	): Promise<Query> {
 		const query = await this.connect();
 
+		// Advisory lock keyed on schema+table serializes concurrent inits
+		// across processes. PostgreSQL's CREATE … IF NOT EXISTS is not
+		// race-safe: concurrent backends can both pass the existence check
+		// and deadlock on the implicit catalog lock. Advisory lock makes
+		// the DDL serial across the entire cluster.
+		const lockKey = `storely:${this._schema}.${this._table}`;
+		await query("SELECT pg_advisory_lock(hashtext($1)::bigint)", [lockKey]);
+
 		try {
 			await query(createTable);
 			await query(migration);
@@ -170,12 +178,23 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 			await query(createIndex);
 			await query(createExpiresIndex);
 		} catch (error) {
-			// 23505 = unique_violation: safe to ignore when concurrent instances
-			// race to create the same index (the index already exists).
+			const code = (error as DatabaseError).code;
+			// 23505 = unique_violation: concurrent index race.
+			// 42P07 = duplicate_table: concurrent table race.
+			// Both are safe to ignore — the existing object satisfies our needs.
 			/* v8 ignore next -- @preserve */
-			if ((error as DatabaseError).code !== "23505") {
+			if (code === "23505" || code === "42P07") {
 				this.emit("error", error);
+			} else {
+				// Anything else is fatal — emitting silently and continuing
+				// would leave the table half-migrated.
+				this.emit("error", error);
+				throw error;
 			}
+		} finally {
+			// If the unlock fails because the session died, the lock is
+			// released automatically when the connection closes.
+			await query("SELECT pg_advisory_unlock(hashtext($1)::bigint)", [lockKey]);
 		}
 
 		return query;
@@ -330,7 +349,7 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 	 */
 	public set clearExpiredInterval(value: number) {
 		this._clearExpiredInterval = value;
-		this.startClearExpiredTimer();
+		this._clearExpiredTimer.interval = value;
 	}
 
 	/**
@@ -392,9 +411,10 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 	 * Sets a key-value pair. Uses an upsert operation via `ON CONFLICT` to insert or update.
 	 * @param key - The key to set.
 	 * @param value - The value to store.
+	 * @param ttl - Optional time-to-live in milliseconds. Not used directly - expires is extracted from value.
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
-	public async set(key: string, value: any): Promise<boolean> {
+	public async set(key: string, value: any, _ttl?: number): Promise<boolean> {
 		try {
 			const strippedKey = this.removeKeyPrefix(key);
 			const expires = this.getExpiresFromValue(value);
@@ -646,7 +666,7 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 	 * Also stops the automatic expired-entry cleanup interval if running.
 	 */
 	public async disconnect(): Promise<void> {
-		this.stopClearExpiredTimer();
+		this._clearExpiredTimer.stop();
 		await endPool(this._uri, { ...this._poolConfig, ssl: this._ssl });
 	}
 
@@ -671,57 +691,11 @@ export class StorelyPostgres extends Hookified implements StorelyStorageAdapter 
 
 	/**
 	 * Extracts the `expires` timestamp from a serialized value.
-	 * The Storely core serializes data as JSON like `{"value":"...","expires":1234567890}`.
-	 * Returns the expires value as a number, or null if not present or not parseable.
+	 * Delegates to the shared {@link getExpiresFromValue} utility.
 	 */
 	// biome-ignore lint/suspicious/noExplicitAny: type format
 	private getExpiresFromValue(value: any): number | null {
-		// biome-ignore lint/suspicious/noExplicitAny: type format
-		let data: any;
-		if (typeof value === "string") {
-			try {
-				data = JSON.parse(value);
-			} catch {
-				return null;
-			}
-		} else {
-			data = value;
-		}
-
-		if (data && typeof data === "object" && typeof data.expires === "number") {
-			return data.expires;
-		}
-
-		return null;
-	}
-
-	/**
-	 * Starts (or restarts) the automatic expired-entry cleanup interval.
-	 * If the interval is 0 or negative, any existing timer is stopped.
-	 */
-	private startClearExpiredTimer(): void {
-		this.stopClearExpiredTimer();
-		if (this._clearExpiredInterval > 0) {
-			this._clearExpiredTimer = setInterval(async () => {
-				try {
-					await this.clearExpired();
-				} catch (error) {
-					/* v8 ignore next -- @preserve */
-					this.emit("error", error);
-				}
-			}, this._clearExpiredInterval);
-			this._clearExpiredTimer.unref();
-		}
-	}
-
-	/**
-	 * Stops the automatic expired-entry cleanup interval if running.
-	 */
-	private stopClearExpiredTimer(): void {
-		if (this._clearExpiredTimer) {
-			clearInterval(this._clearExpiredTimer);
-			this._clearExpiredTimer = undefined;
-		}
+		return getExpiresFromValue(value);
 	}
 
 	private setOptions(options: StorelyPostgresOptions): void {

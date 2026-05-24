@@ -139,3 +139,16 @@ export function buildDeprecatedHooks(): Map<string, string> {
 		["postHas", "Use StorelyHooks.AFTER_HAS ('after:has') instead"],
 	]);
 }
+
+/**
+ * Evict the oldest entry from an insertion-ordered Map (LRU semantics rely
+ * on the caller re-inserting on access). Returns the evicted key, or
+ * `undefined` if the map is empty.
+ */
+export function evictOldestEntry<K, V>(map: Map<K, V>): K | undefined {
+	const oldest = map.keys().next().value as K | undefined;
+	if (oldest !== undefined) {
+		map.delete(oldest);
+	}
+	return oldest;
+}

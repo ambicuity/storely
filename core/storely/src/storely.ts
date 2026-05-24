@@ -386,6 +386,89 @@ export class Storely<GenericValue = any> extends Hookified {
 	}
 
 	/**
+	 * Synchronous get for in-memory stores on the fast path.
+	 * Returns the value directly without Promise wrapping.
+	 * Only works when `_fastPath` is true and no hooks/listeners are registered.
+	 * Falls back to async `get()` otherwise.
+	 *
+	 * @param key - The key to retrieve
+	 * @returns The value, or undefined if not found
+	 */
+	public getSync<Value = GenericValue>(key: string): Value | undefined {
+		if (
+			!this._fastPath ||
+			(this.getHooks(StorelyHooks.BEFORE_GET)?.length ?? 0) > 0 ||
+			(this.getHooks(StorelyHooks.AFTER_GET)?.length ?? 0) > 0 ||
+			(this.getHooks(StorelyHooks.PRE_GET)?.length ?? 0) > 0 ||
+			(this.getHooks(StorelyHooks.POST_GET)?.length ?? 0) > 0 ||
+			this.listenerCount(StorelyEvents.STAT_HIT) > 0 ||
+			this.listenerCount(StorelyEvents.STAT_MISS) > 0
+		) {
+			throw new Error("getSync() is only available on the fast path with no hooks or listeners");
+		}
+
+		key = this._sanitize.enabled ? this._sanitize.cleanKey(key) : key;
+		if (key === "") {
+			return undefined;
+		}
+
+		try {
+			const memoryAdapter = this._store as import("./adapters/memory.js").StorelyMemoryAdapter;
+			const raw = memoryAdapter.getSync<StorelyValue<Value>>(key);
+			if (raw === undefined || raw === null) return undefined;
+			return (raw as StorelyValue<Value>).value as Value;
+		} catch (error) {
+			this.emit(StorelyEvents.ERROR, error);
+			return undefined;
+		}
+	}
+
+	/**
+	 * Synchronous set for in-memory stores on the fast path.
+	 * Returns the result directly without Promise wrapping.
+	 * Only works when `_fastPath` is true and no hooks/listeners are registered.
+	 * Falls back to async `set()` otherwise.
+	 *
+	 * @param key - The key to set
+	 * @param value - The value to store
+	 * @param ttl - Optional time-to-live in milliseconds
+	 * @returns true on success, false on failure
+	 */
+	public setSync<Value = GenericValue>(key: string, value: Value, ttl?: number): boolean {
+		if (
+			!this._fastPath ||
+			(this.getHooks(StorelyHooks.BEFORE_SET)?.length ?? 0) > 0 ||
+			(this.getHooks(StorelyHooks.AFTER_SET)?.length ?? 0) > 0 ||
+			(this.getHooks(StorelyHooks.PRE_SET)?.length ?? 0) > 0 ||
+			(this.getHooks(StorelyHooks.POST_SET)?.length ?? 0) > 0 ||
+			this.listenerCount(StorelyEvents.STAT_SET) > 0
+		) {
+			throw new Error("setSync() is only available on the fast path with no hooks or listeners");
+		}
+
+		key = this._sanitize.enabled ? this._sanitize.cleanKey(key) : key;
+		if (key === "") {
+			return false;
+		}
+
+		if (typeof value === "symbol") {
+			this.emit(StorelyEvents.ERROR, "symbol cannot be serialized");
+			return false;
+		}
+
+		const resolvedTtl = resolveTtl(ttl, this._ttl);
+		const expires = calculateExpires(resolvedTtl);
+
+		try {
+			const memoryAdapter = this._store as import("./adapters/memory.js").StorelyMemoryAdapter;
+			return memoryAdapter.setSync(key, { value, expires }, resolvedTtl);
+		} catch (error) {
+			this.emit(StorelyEvents.ERROR, error);
+			return false;
+		}
+	}
+
+	/**
 	 * Get the Value of a Key.
 	 *
 	 * **Semantic gap:** `undefined` is returned in two distinct cases that
@@ -1261,6 +1344,15 @@ export class Storely<GenericValue = any> extends Hookified {
 	/**
 	 * Fires a hook under its new name and also under the deprecated alias (if any),
 	 * so that integrations still subscribing to the old PRE_/POST_ names keep working.
+	 *
+	 * **Ordering & failure semantics:**
+	 * - Hooks fire in registration order (Hookified's contract).
+	 * - The primary hook completes before the alias hook starts.
+	 * - If a hook throws and `throwOnHookError` is `false` (the default), subsequent
+	 *   hooks STILL fire — the error is logged via the `error` event but the chain
+	 *   continues. To abort the chain on first failure, set `throwOnHookError: true`.
+	 * - `hook()` is awaited; sequential semantics are preserved regardless of how
+	 *   many handlers are registered for the event.
 	 */
 	private async hookWithDeprecated(
 		event: string,

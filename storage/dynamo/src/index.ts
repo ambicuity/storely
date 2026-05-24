@@ -3,7 +3,7 @@ import {
 	type StorelyEntry,
 	type StorelyStorageAdapter,
 	type StorelyStorageGetResult,
-} from "@ambicuity/ambicore";
+} from "@ambicuity/storely";
 import {
 	CreateTableCommand,
 	DescribeTableCommand,
@@ -16,7 +16,6 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import {
 	type BatchGetCommandInput,
-	type BatchWriteCommandInput,
 	type DeleteCommandInput,
 	DynamoDBDocument,
 	type GetCommandInput,
@@ -25,6 +24,21 @@ import {
 	type ScanCommandOutput,
 } from "@aws-sdk/lib-dynamodb";
 import { Hookified } from "hookified";
+
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
 
 export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 	/**
@@ -43,6 +57,7 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 
 	constructor(options: StorelyDynamoOptions | string) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/dynamo");
 		options ??= {};
 		if (typeof options === "string") {
 			options = { endpoint: options };
@@ -275,22 +290,15 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 			const chunkSize = 25;
 			for (let i = 0; i < putRequests.length; i += chunkSize) {
 				const chunk = putRequests.slice(i, i + chunkSize);
-				const batchWriteInput: BatchWriteCommandInput = {
-					RequestItems: {
-						[this._tableName]: chunk,
+				const failed = await this.batchWriteWithBackoff(
+					chunk as Array<Record<string, unknown>>,
+					(req) => {
+						const id = (req as { PutRequest?: { Item?: { id?: string } } }).PutRequest?.Item?.id;
+						return id ? keyToIndex.get(id) : undefined;
 					},
-				};
-
-				const response = await this._client.batchWrite(batchWriteInput);
-				const unprocessed = response.UnprocessedItems?.[this._tableName];
-				if (unprocessed) {
-					for (const item of unprocessed) {
-						const id = item.PutRequest?.Item?.id as string | undefined;
-						const index = id ? keyToIndex.get(id) : undefined;
-						if (index !== undefined) {
-							results[index] = false;
-						}
-					}
+				);
+				for (const idx of failed) {
+					results[idx] = false;
 				}
 			}
 
@@ -301,6 +309,51 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 			return entries.map(() => false);
 		}
 		/* v8 ignore stop -- @preserve */
+	}
+
+	/**
+	 * Send a BatchWrite request and retry UnprocessedItems with exponential
+	 * backoff. Returns the indices (relative to the caller's input array)
+	 * that ultimately failed after all retries.
+	 *
+	 * Caller provides:
+	 *  - `requests`: a chunk of at most 25 PutRequest/DeleteRequest items.
+	 *  - `indexOf`: maps a request back to its index in the caller's input
+	 *    array (used to mark per-key failure on the caller's result vector).
+	 */
+	private async batchWriteWithBackoff(
+		requests: Array<Record<string, unknown>>,
+		indexOf: (req: Record<string, unknown>) => number | undefined,
+	): Promise<number[]> {
+		const MAX_ATTEMPTS = 4;
+		const BACKOFF_MS = [100, 200, 400, 800];
+
+		let pending = requests;
+		const failedIndices: number[] = [];
+
+		for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+			const response = await this._client.batchWrite({
+				RequestItems: { [this._tableName]: pending },
+			});
+
+			const unprocessed = response.UnprocessedItems?.[this._tableName];
+			if (!unprocessed || unprocessed.length === 0) {
+				return failedIndices;
+			}
+
+			if (attempt === MAX_ATTEMPTS - 1) {
+				for (const req of unprocessed) {
+					const idx = indexOf(req as Record<string, unknown>);
+					if (idx !== undefined) failedIndices.push(idx);
+				}
+				return failedIndices;
+			}
+
+			await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS[attempt]));
+			pending = unprocessed as Array<Record<string, unknown>>;
+		}
+
+		return failedIndices;
 	}
 
 	/**
@@ -444,11 +497,37 @@ export class StorelyDynamo extends Hookified implements StorelyStorageAdapter {
 		try {
 			await this._tableReady;
 
-			if (keys.length === 0) {
-				return [];
+			if (keys.length === 0) return [];
+
+			const deleteRequests = keys.map((key) => ({
+				DeleteRequest: {
+					Key: { id: this.formatKey(key) },
+				},
+			}));
+
+			const results = new Array<boolean>(keys.length).fill(true);
+
+			const keyToIndex = new Map<string, number>();
+			for (let idx = 0; idx < deleteRequests.length; idx++) {
+				const id = deleteRequests[idx].DeleteRequest.Key.id as string;
+				keyToIndex.set(id, idx);
 			}
 
-			const results = await Promise.all(keys.map(async (key) => this.delete(key)));
+			const chunkSize = 25;
+			for (let i = 0; i < deleteRequests.length; i += chunkSize) {
+				const chunk = deleteRequests.slice(i, i + chunkSize);
+				const failed = await this.batchWriteWithBackoff(
+					chunk as Array<Record<string, unknown>>,
+					(req) => {
+						const id = (req as { DeleteRequest?: { Key?: { id?: string } } }).DeleteRequest?.Key
+							?.id;
+						return id ? keyToIndex.get(id) : undefined;
+					},
+				);
+				for (const idx of failed) {
+					results[idx] = false;
+				}
+			}
 
 			return results;
 			/* v8 ignore start -- @preserve */
@@ -807,4 +886,4 @@ export function createStorely(options?: StorelyDynamoOptions | string): Storely 
 	return storely;
 }
 
-export { Storely } from "@ambicuity/ambicore";
+export { Storely } from "@ambicuity/storely";

@@ -81,54 +81,54 @@ describe("LRU key frequency maps", () => {
 		// Default maxEntries eviction
 		const stats2 = new StorelyStats({ enabled: true });
 		for (let i = 0; i < 1001; i++) {
-			stats2.incrementKeys(stats2.hitKeys, `key${i}`);
+			stats2.incrementKeys(stats2.liveHitKeys, `key${i}`);
 		}
-		expect(stats2.hitKeys.size).toBe(1000);
+		expect(stats2.liveHitKeys.size).toBe(1000);
 	});
 
 	it("should track keys, evict LRU, and preserve recently accessed", () => {
 		const stats = new StorelyStats();
-		stats.incrementKeys(stats.hitKeys, "user:123");
-		stats.incrementKeys(stats.hitKeys, "user:123");
-		stats.incrementKeys(stats.hitKeys, "user:456");
-		expect(stats.hitKeys.get("user:123")).toBe(2);
-		expect(stats.hitKeys.get("user:456")).toBe(1);
+		stats.incrementKeys(stats.liveHitKeys, "user:123");
+		stats.incrementKeys(stats.liveHitKeys, "user:123");
+		stats.incrementKeys(stats.liveHitKeys, "user:456");
+		expect(stats.liveHitKeys.get("user:123")).toBe(2);
+		expect(stats.liveHitKeys.get("user:456")).toBe(1);
 
 		// LRU eviction
 		const stats2 = new StorelyStats({ maxEntries: 3 });
-		stats2.incrementKeys(stats2.hitKeys, "a");
-		stats2.incrementKeys(stats2.hitKeys, "b");
-		stats2.incrementKeys(stats2.hitKeys, "c");
-		stats2.incrementKeys(stats2.hitKeys, "d");
-		expect(stats2.hitKeys.has("a")).toBe(false);
-		expect(stats2.hitKeys.has("d")).toBe(true);
-		expect(stats2.hitKeys.size).toBe(3);
+		stats2.incrementKeys(stats2.liveHitKeys, "a");
+		stats2.incrementKeys(stats2.liveHitKeys, "b");
+		stats2.incrementKeys(stats2.liveHitKeys, "c");
+		stats2.incrementKeys(stats2.liveHitKeys, "d");
+		expect(stats2.liveHitKeys.has("a")).toBe(false);
+		expect(stats2.liveHitKeys.has("d")).toBe(true);
+		expect(stats2.liveHitKeys.size).toBe(3);
 
 		// Preserve recently accessed
 		const stats3 = new StorelyStats({ maxEntries: 3 });
-		stats3.incrementKeys(stats3.hitKeys, "a");
-		stats3.incrementKeys(stats3.hitKeys, "b");
-		stats3.incrementKeys(stats3.hitKeys, "c");
-		stats3.incrementKeys(stats3.hitKeys, "a"); // re-access
-		stats3.incrementKeys(stats3.hitKeys, "d");
-		expect(stats3.hitKeys.has("a")).toBe(true);
-		expect(stats3.hitKeys.get("a")).toBe(2);
-		expect(stats3.hitKeys.has("b")).toBe(false);
+		stats3.incrementKeys(stats3.liveHitKeys, "a");
+		stats3.incrementKeys(stats3.liveHitKeys, "b");
+		stats3.incrementKeys(stats3.liveHitKeys, "c");
+		stats3.incrementKeys(stats3.liveHitKeys, "a"); // re-access
+		stats3.incrementKeys(stats3.liveHitKeys, "d");
+		expect(stats3.liveHitKeys.has("a")).toBe(true);
+		expect(stats3.liveHitKeys.get("a")).toBe(2);
+		expect(stats3.liveHitKeys.has("b")).toBe(false);
 	});
 
 	it("should track each event type independently", () => {
 		const stats = new StorelyStats();
-		stats.incrementKeys(stats.hitKeys, "key1");
-		stats.incrementKeys(stats.missKeys, "key1");
-		stats.incrementKeys(stats.missKeys, "key1");
-		stats.incrementKeys(stats.setKeys, "key2");
-		stats.incrementKeys(stats.deleteKeys, "key3");
-		stats.incrementKeys(stats.errorKeys, "key4");
-		expect(stats.hitKeys.get("key1")).toBe(1);
-		expect(stats.missKeys.get("key1")).toBe(2);
-		expect(stats.setKeys.get("key2")).toBe(1);
-		expect(stats.deleteKeys.get("key3")).toBe(1);
-		expect(stats.errorKeys.get("key4")).toBe(1);
+		stats.incrementKeys(stats.liveHitKeys, "key1");
+		stats.incrementKeys(stats.liveMissKeys, "key1");
+		stats.incrementKeys(stats.liveMissKeys, "key1");
+		stats.incrementKeys(stats.liveSetKeys, "key2");
+		stats.incrementKeys(stats.liveDeleteKeys, "key3");
+		stats.incrementKeys(stats.liveErrorKeys, "key4");
+		expect(stats.liveHitKeys.get("key1")).toBe(1);
+		expect(stats.liveMissKeys.get("key1")).toBe(2);
+		expect(stats.liveSetKeys.get("key2")).toBe(1);
+		expect(stats.liveDeleteKeys.get("key3")).toBe(1);
+		expect(stats.liveErrorKeys.get("key4")).toBe(1);
 	});
 
 	it("should build composite key with and without namespace", () => {
@@ -149,24 +149,24 @@ describe("LRU key frequency maps", () => {
 
 	it("should not track empty keys or when maxEntries is 0", () => {
 		const stats = new StorelyStats();
-		stats.incrementKeys(stats.errorKeys, "");
-		expect(stats.errorKeys.size).toBe(0);
+		stats.incrementKeys(stats.liveErrorKeys, "");
+		expect(stats.liveErrorKeys.size).toBe(0);
 
 		const stats2 = new StorelyStats({ maxEntries: 0 });
-		stats2.incrementKeys(stats2.hitKeys, "key1");
-		expect(stats2.hitKeys.size).toBe(0);
+		stats2.incrementKeys(stats2.liveHitKeys, "key1");
+		expect(stats2.liveHitKeys.size).toBe(0);
 	});
 
 	it("should clear all LRU maps on reset", () => {
 		const stats = new StorelyStats();
-		stats.incrementKeys(stats.hitKeys, "a");
-		stats.incrementKeys(stats.missKeys, "b");
-		stats.incrementKeys(stats.setKeys, "c");
-		stats.incrementKeys(stats.deleteKeys, "d");
-		stats.incrementKeys(stats.errorKeys, "e");
+		stats.incrementKeys(stats.liveHitKeys, "a");
+		stats.incrementKeys(stats.liveMissKeys, "b");
+		stats.incrementKeys(stats.liveSetKeys, "c");
+		stats.incrementKeys(stats.liveDeleteKeys, "d");
+		stats.incrementKeys(stats.liveErrorKeys, "e");
 		stats.reset();
-		expect(stats.hitKeys.size).toBe(0);
-		expect(stats.missKeys.size).toBe(0);
+		expect(stats.liveHitKeys.size).toBe(0);
+		expect(stats.liveMissKeys.size).toBe(0);
 	});
 
 	it("should populate LRU maps via subscribe with namespace", async () => {

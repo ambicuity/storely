@@ -13,12 +13,22 @@ npm install --save storely @ambicuity/compress-gzip
 ## Usage
 
 ```javascript
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 import StorelyGzip from '@ambicuity/compress-gzip';
 
 const storely = new Storely({store: new Map(), compression: new StorelyGzip()});
 
 ```
+
+## Decompression safety
+
+By default this adapter places no bound on decompressed output size — the underlying library will allocate whatever the input expands to. For trusted compressed data (e.g. values you wrote yourself), this is fine. For data from untrusted sources, set `maxOutputSize` to bound the output:
+
+```typescript
+new StorelyGzip({ maxOutputSize: 10 * 1024 * 1024 }); // 10 MiB cap
+```
+
+When the cap is exceeded, `decompress()` throws `StorelyDecompressionLimitError`. Note: the check is post-decompress — the full output buffer is allocated before the size is compared. For hostile input, also enforce an input-size limit at the transport layer.
 
 ## API
 

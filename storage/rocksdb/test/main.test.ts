@@ -83,7 +83,7 @@ describe("property defaults", () => {
 		t.expect(store.compression).toBe("snappy");
 		t.expect(store.infoLogLevel).toBe("warn");
 		t.expect(store.clearExpiredInterval).toBe(0);
-		t.expect(store.iterationLimit).toBe(100);
+		t.expect(store.iterationLimit).toBe(0);
 		t.expect(store.throwOnErrors).toBe(false);
 		t.expect(store.namespace).toBeUndefined();
 	});

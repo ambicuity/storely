@@ -1,7 +1,7 @@
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import { storageTestSuite, storelyIteratorTests, storelyTestSuite } from "@ambicuity/test-suite";
 import { faker } from "@faker-js/faker";
-import { it } from "vitest";
+import { describe, expect, it } from "vitest";
 import StorelyEtcd, { createStorely } from "../src/index.js";
 
 const etcdUrl = "etcd://127.0.0.1:2379";
@@ -415,4 +415,41 @@ it("handles legacy JSON data without v field in get", async (t) => {
 	const result = await store.get(key);
 	// Should return the raw string since parsed.v is undefined
 	t.expect(result).toBe(JSON.stringify({ foo: "bar" }));
+});
+
+describe("Etcd lease bucket lifecycle", () => {
+	it("caps _leaseBuckets at 64 entries even with 100 distinct TTLs", async () => {
+		const adapter = new StorelyEtcd({ url: "http://localhost:2379" });
+
+		// Write 100 keys with 100 distinct TTLs (1s, 2s, …, 100s).
+		// Each unique TTL allocates a separate bucket; without the cap
+		// _leaseBuckets.size would reach 100.
+		for (let i = 1; i <= 100; i++) {
+			await adapter.set(`bucket-test-${i}`, "v", i * 1000);
+		}
+
+		// Reach into the private field for inspection. There's no public
+		// accessor; this is the only way to verify the bound short of
+		// querying etcd's lease table directly.
+		// biome-ignore lint/suspicious/noExplicitAny: test inspection
+		const buckets = (adapter as any)._leaseBuckets as Map<number, unknown>;
+		expect(buckets.size).toBeLessThanOrEqual(64);
+
+		await adapter.disconnect();
+	});
+
+	it("does NOT expire keys prematurely (5% drift budget)", async () => {
+		const adapter = new StorelyEtcd({ url: "http://localhost:2379" });
+
+		// TTL = 4 seconds. Wait 3.5 seconds. Key must STILL be present.
+		// Under the old 50% reuse window, a key set at the tail of a
+		// cached lease's lifetime would be missing here.
+		await adapter.set("drift-test", "v", 4000);
+		await new Promise((resolve) => setTimeout(resolve, 3500));
+
+		const v = await adapter.get("drift-test");
+		expect(v).toBe("v");
+
+		await adapter.disconnect();
+	}, 10_000); // 10s timeout for the 3.5s sleep + setup
 });

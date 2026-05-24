@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: keydb
 
-import type { StorelyEntry, StorelyStorageAdapter } from "@ambicuity/ambicore";
+import type { StorelyEntry, StorelyStorageAdapter } from "@ambicuity/storely";
 import {
 	createClient,
 	createCluster,
@@ -51,6 +51,21 @@ function normalizeKeyDBUrl(url: string): string {
 	return url;
 }
 
+// One-time per-process warning that this adapter is experimental.
+// Silenceable via STORELY_SILENCE_EXPERIMENTAL=1.
+let _experimentalWarned = false;
+function warnExperimentalOnce(adapterName: string): void {
+	if (_experimentalWarned) return;
+	if (process.env.STORELY_SILENCE_EXPERIMENTAL === "1") return;
+	_experimentalWarned = true;
+	process.emitWarning(
+		`${adapterName} is an experimental Storely adapter. ` +
+			`APIs may change without a SemVer major bump. ` +
+			`Set STORELY_SILENCE_EXPERIMENTAL=1 to suppress this warning.`,
+		"ExperimentalAdapterWarning",
+	);
+}
+
 export default class StorelyKeyDB<T> extends Hookified implements StorelyStorageAdapter {
 	private _client!: KeyDBClientConnectionType;
 	private _namespace: string | undefined;
@@ -78,6 +93,7 @@ export default class StorelyKeyDB<T> extends Hookified implements StorelyStorage
 		options?: StorelyKeyDBOptions,
 	) {
 		super({ throwOnEmptyListeners: false });
+		warnExperimentalOnce("@ambicuity/keydb");
 
 		// Build the socket reconnect strategy
 		const socket = {
@@ -759,6 +775,12 @@ export default class StorelyKeyDB<T> extends Hookified implements StorelyStorage
 				cursor = result.cursor.toString();
 				let { keys } = result;
 
+				// When no namespace is configured, the iterator yields keys that DON'T
+				// contain the separator character. This is a heuristic to avoid leaking
+				// keys belonging to other namespaces sharing the same KeyDB instance.
+				// PATHOLOGICAL EDGE CASE: keys naturally containing the separator (e.g.
+				// "user:123" with default separator "::") will be skipped. Use a
+				// non-default separator if your keys may contain ":" naturally.
 				if (!this._namespace && !this._noNamespaceAffectsAll) {
 					keys = keys.filter((key) => !key.includes(this._keyPrefixSeparator));
 				}
@@ -1023,7 +1045,7 @@ export default class StorelyKeyDB<T> extends Hookified implements StorelyStorage
 	}
 }
 
-export { Storely } from "@ambicuity/ambicore";
+export { Storely } from "@ambicuity/storely";
 export {
 	createClient,
 	createCluster,
