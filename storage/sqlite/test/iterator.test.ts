@@ -1,4 +1,4 @@
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import { faker } from "@faker-js/faker";
 import { it } from "vitest";
 import StorelySqlite from "../src/index.js";

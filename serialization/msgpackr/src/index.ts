@@ -1,4 +1,4 @@
-import type { StorelySerializationAdapter } from "@ambicuity/ambicore";
+import type { StorelySerializationAdapter } from "@ambicuity/storely";
 import { Packr } from "msgpackr";
 
 /**

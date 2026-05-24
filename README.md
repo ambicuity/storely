@@ -19,7 +19,7 @@ Storely provides a consistent interface for key-value storage across multiple ba
 Install Storely:
 
 ```
-npm install @ambicuity/ambicore
+npm install @ambicuity/storely
 ```
 
 By default everything is stored in memory. You can optionally install a storage adapter for persistent backends:
@@ -31,7 +31,7 @@ npm install @ambicuity/redis
 Use it:
 
 ```js
-import Storely from '@ambicuity/ambicore';
+import Storely from '@ambicuity/storely';
 
 const store = new Storely();
 await store.set('foo', 'bar');

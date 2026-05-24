@@ -1,4 +1,4 @@
-import type StorelyModule from "@ambicuity/ambicore";
+import type StorelyModule from "@ambicuity/storely";
 import { storelyApiTests } from "./api.js";
 import { storelyNamespaceTests } from "./namespace.js";
 import { storageBasicTests } from "./storage-basic.js";

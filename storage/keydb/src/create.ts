@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: keydb
 
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import type { RedisClientOptions, RedisClientType } from "@redis/client";
 import StorelyKeyDB from "./index.js";
 import type { StorelyKeyDBOptions } from "./types.js";

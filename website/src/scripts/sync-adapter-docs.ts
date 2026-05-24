@@ -133,7 +133,7 @@ const pipeline: PackageSource[] = [
 		collection: "docs",
 		slug: "core",
 		title: "Core API",
-		npm: "@ambicuity/ambicore",
+		npm: "@ambicuity/storely",
 		readme: "core/storely/README.md",
 		section: "Core",
 		order: 2,
@@ -192,8 +192,8 @@ const pipeline: PackageSource[] = [
 function rewriteContent(content: string): string {
 	return content
 		.replace(/@storely\//g, "@ambicuity/")
-		.replace(/`storely`/g, "`@ambicuity/ambicore`")
-		.replace(/npm install storely\b/g, "npm install @ambicuity/ambicore");
+		.replace(/`storely`/g, "`@ambicuity/storely`")
+		.replace(/npm install storely\b/g, "npm install @ambicuity/storely");
 }
 
 function frontmatter(src: PackageSource): string {

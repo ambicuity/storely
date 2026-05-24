@@ -1,4 +1,4 @@
-import { Storely } from "@ambicuity/ambicore";
+import { Storely } from "@ambicuity/storely";
 import { Hookified, type HookifiedOptions } from "hookified";
 
 export type MapInterface<K, V> = {
@@ -377,5 +377,5 @@ export function createStorely<K = string, V = unknown>(options?: BigMapOptions):
 	return storely;
 }
 
-export { Storely } from "@ambicuity/ambicore";
+export { Storely } from "@ambicuity/storely";
 export { Hashery } from "hashery";

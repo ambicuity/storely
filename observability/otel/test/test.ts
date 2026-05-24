@@ -1,4 +1,4 @@
-import Storely from "@ambicuity/ambicore";
+import Storely from "@ambicuity/storely";
 import { describe, expect, test } from "vitest";
 import {
 	type Instrumentation,
