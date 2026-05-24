@@ -120,7 +120,7 @@ async function main() {
 	console.log("\n📊 Key Insights:");
 	console.log(`• Storely fast-path overhead: ${((storelyFastTime / mapTime - 1) * 100).toFixed(1)}% vs Native Map`);
 	console.log(`• Storely JSON overhead: ${((storelyJsonTime / mapTime - 1) * 100).toFixed(1)}% vs Native Map`);
-	console.log(`• Storely vs lru-cache: ${(lruTime / storelyFastTime).toFixed(1)}x faster`);
+	console.log(`• Storely vs lru-cache: ${(storelyFastTime / lruTime).toFixed(1)}x slower`);
 	console.log(`• Batch operations (100 keys): ${batchTime.toFixed(2)} ms`);
 }
 
