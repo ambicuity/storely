@@ -239,7 +239,7 @@ export class StorelyRocksDB extends Hookified implements StorelyStorageAdapter {
 
 	/**
 	 * Get the number of entries to fetch per iteration batch.
-	 * @default 100
+	 * @default 0
 	 */
 	public get iterationLimit(): number {
 		return this._iterationLimit;
