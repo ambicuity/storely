@@ -50,7 +50,7 @@ jobs:
         run: pnpm build
 
       - name: Create release PR or publish
-        uses: changesets/action@e2f8e964d080ae97c874b19e27b12e0a8620fb6c # v1.4.9
+        uses: changesets/action@198f833dd7d863100ea6e28967bc9a9fdefadb0a # v1.4.9
         with:
           publish: pnpm -r publish --access public --no-git-checks
           version: pnpm exec changeset version
